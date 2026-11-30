@@ -1,6 +1,6 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from werkzeug.security import generate_password_hash
+from werkzeug.security import generate_password_hash, check_password_hash
 import sys
 import os
 
@@ -8,7 +8,7 @@ sys.path.append(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 )
 
-from database.db import get_all_products, insert_order, get_all_orders,register_customer
+from database.db import get_all_products, insert_order, get_all_orders,register_customer,get_customer_by_email
 
 app = Flask(__name__)
 
@@ -94,13 +94,7 @@ def register():
             "message": "Password must be at least 8 characters!"
         }), 400
 
-    import time
-
-    start_time = time.time()
-    
     hashed_password = generate_password_hash(password)
-    
-    print("Password Hashing Time:", time.time() - start_time)
 
     try:
         register_customer(name, email, hashed_password)
@@ -115,6 +109,40 @@ def register():
     return jsonify({
         "message": "Registration successful!"
     }), 201
+
+@app.route("/api/login", methods=["POST"])
+def login():
+
+    data = request.get_json()
+
+    email = data.get("email", "").strip().lower()
+    password = data.get("password", "")
+
+    if not email or not password:
+        return jsonify({
+            "message": "Email and password are required!"
+        }), 400
+
+    customer = get_customer_by_email(email)
+
+    if customer is None:
+        return jsonify({
+            "message": "Invalid email or password!"
+        }), 401
+
+    if not check_password_hash(customer[3], password):
+        return jsonify({
+            "message": "Invalid email or password!"
+        }), 401
+
+    return jsonify({
+        "message": "Login successful!",
+        "customer": {
+            "id": customer[0],
+            "name": customer[1],
+            "email": customer[2]
+        }
+    }), 200
 
 if __name__ == "__main__":
     app.run(debug=True)

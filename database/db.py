@@ -75,6 +75,19 @@ def register_customer(name, email, password):
 
     print("Customer Registered Successfully!")
 
+def get_customer_by_email(email):
+
+    connection = connect_db()
+
+    customer = connection.execute("""
+        SELECT * FROM customers
+        WHERE email = ?
+    """, (email,)).fetchone()
+
+    connection.close()
+
+    return customer
+
 def insert_order(customer_name, total):
 
     connection = connect_db()
