@@ -256,8 +256,6 @@ async function checkout() {
     return;
   }
 
-  let orderId = "KK" + Date.now();
-
   let orderTotal = cart.reduce((total, item) => {
     return total + item.price * item.quantity;
   }, 0);
@@ -268,63 +266,112 @@ async function checkout() {
     alert("Please enter your name!");
     return;
   }
-  let newOrder = {
-    id: orderId,
-    customer: customerName,
-    total: orderTotal,
-    status: "Pending",
-    date: new Date().toLocaleString("en-IN"),
-    products: cart.map((item) => ({
-      name: item.name,
-      quantity: item.quantity,
-      price: item.price,
-    })),
-  };
 
   try {
-    let response = await fetch("http://127.0.0.1:5000/api/orders", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
+    // Step 1: Create Razorpay order
+    let orderResponse = await fetch(
+      "http://127.0.0.1:5000/api/payment/create-order",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ amount: orderTotal }),
       },
-      body: JSON.stringify({
-        customer_name: customerName,
-        total: orderTotal,
-      }),
-    });
+    );
 
-    let data = await response.json();
+    let orderData = await orderResponse.json();
 
-    if (!response.ok) {
-      throw new Error(data.message || "Order could not be saved!");
+    if (!orderResponse.ok) {
+      throw new Error(orderData.message);
     }
 
-    console.log(data.message);
+    // Step 2: Open Razorpay Checkout
+    let options = {
+      key: orderData.key_id,
+      amount: orderData.order.amount,
+      currency: "INR",
+      name: "KK Clothes",
+      description: "Clothing Purchase",
+      order_id: orderData.order.id,
+
+      handler: async function (paymentResponse) {
+        try {
+          // Step 3: Verify payment
+          let verifyResponse = await fetch(
+            "http://127.0.0.1:5000/api/payment/verify",
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(paymentResponse),
+            },
+          );
+
+          let verifyData = await verifyResponse.json();
+
+          if (!verifyResponse.ok) {
+            throw new Error(verifyData.message);
+          }
+
+          // Step 4: Save order after payment verification
+          let saveResponse = await fetch("http://127.0.0.1:5000/api/orders", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              customer_name: customerName,
+              total: orderTotal,
+            }),
+          });
+
+          let saveData = await saveResponse.json();
+
+          if (!saveResponse.ok) {
+            throw new Error(saveData.message);
+          }
+
+          // Step 5: Update stock
+          for (let item of cart) {
+            let product = products.find(
+              (product) => product.name === item.name,
+            );
+
+            if (product) {
+              product.stock -= item.quantity;
+            }
+          }
+
+          alert("Payment successful! Order placed.");
+
+          cart = [];
+          updateCart();
+          filterProducts();
+        } catch (error) {
+          console.error("Payment Error:", error);
+          alert(
+            "Payment verification or order saving failed. Please contact support.",
+          );
+        }
+      },
+
+      prefill: {
+        name: customerName,
+      },
+
+      theme: {
+        color: "#D4AF37",
+      },
+    };
+
+    let razorpay = new Razorpay(options);
+    razorpay.open();
   } catch (error) {
-    console.error("Order Error:", error);
-    alert("Order failed! Please try again.");
-    return;
+    console.error("Checkout Error:", error);
+    alert("Unable to start payment. Please try again.");
   }
-
-  let orders = JSON.parse(localStorage.getItem("kkOrders")) || [];
-
-  orders.push(newOrder);
-
-  localStorage.setItem("kkOrders", JSON.stringify(orders));
-
-  for (let item of cart) {
-    let product = products.find((product) => product.name === item.name);
-
-    product.stock = product.stock - item.quantity;
-  }
-
-  alert("Order placed successfully!");
-
-  cart = [];
-
-  updateCart();
-
-  filterProducts();
 }
 
 // 11. Search Products

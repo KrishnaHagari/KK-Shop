@@ -1,8 +1,12 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from werkzeug.security import generate_password_hash, check_password_hash
+import razorpay
+from dotenv import load_dotenv
 import sys
 import os
+import hmac
+import hashlib
 
 sys.path.append(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -13,6 +17,16 @@ from database.db import get_all_products, insert_order, get_all_orders,register_
 app = Flask(__name__)
 
 CORS(app)
+
+load_dotenv()
+
+razorpay_client = razorpay.Client(
+    auth=(
+        os.getenv("RAZORPAY_KEY_ID"),
+        os.getenv("RAZORPAY_KEY_SECRET")
+    )
+)
+print("Razorpay Connected:", bool(razorpay_client))
 
 @app.route("/")
 def home():
@@ -74,6 +88,57 @@ def display_orders():
         "message": "Orders loaded successfully!",
         "orders": order_list
     })
+
+@app.route("/api/payment/create-order", methods=["POST"])
+def create_payment_order():
+    data = request.get_json()
+
+    amount = data.get("amount")
+
+    if not amount or amount <= 0:
+        return jsonify({"message": "Invalid amount!"}), 400
+
+    payment_order = razorpay_client.order.create({
+        "amount": int(amount * 100),
+        "currency": "INR",
+        "payment_capture": 1
+    })
+
+    return jsonify({
+        "message": "Payment order created!",
+        "order": payment_order,
+        "key_id": os.getenv("RAZORPAY_KEY_ID")
+    }), 201
+
+@app.route("/api/payment/verify", methods=["POST"])
+def verify_payment():
+    data = request.get_json()
+
+    order_id = data.get("razorpay_order_id")
+    payment_id = data.get("razorpay_payment_id")
+    signature = data.get("razorpay_signature")
+
+    if not order_id or not payment_id or not signature:
+        return jsonify({
+            "message": "Payment details are missing!"
+        }), 400
+
+    message = order_id + "|" + payment_id
+
+    expected_signature = hmac.new(
+        os.getenv("RAZORPAY_KEY_SECRET").encode(),
+        message.encode(),
+        hashlib.sha256
+    ).hexdigest()
+
+    if hmac.compare_digest(expected_signature, signature):
+        return jsonify({
+            "message": "Payment verified successfully!"
+        }), 200
+
+    return jsonify({
+        "message": "Payment verification failed!"
+    }), 400
 
 @app.route("/api/register", methods=["POST"])
 def register():
