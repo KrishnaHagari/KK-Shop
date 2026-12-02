@@ -324,6 +324,7 @@ async function checkout() {
             body: JSON.stringify({
               customer_name: customerName,
               total: orderTotal,
+              ...paymentResponse,
             }),
           });
 

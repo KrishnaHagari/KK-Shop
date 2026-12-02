@@ -33,8 +33,29 @@ def create_orders_table():
             customer_name TEXT NOT NULL,
             total REAL NOT NULL,
             status TEXT DEFAULT 'Pending',
+            payment_id TEXT,
+            payment_status TEXT DEFAULT 'Pending',
             order_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
+    """)
+
+    columns = [
+        row[1]
+        for row in connection.execute("PRAGMA table_info(orders)").fetchall()
+    ]
+
+    if "payment_id" not in columns:
+        connection.execute("ALTER TABLE orders ADD COLUMN payment_id TEXT")
+
+    if "payment_status" not in columns:
+        connection.execute(
+            "ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT 'Pending'"
+        )
+
+    connection.execute("""
+    CREATE UNIQUE INDEX IF NOT EXISTS
+    idx_orders_payment_id
+    ON orders(payment_id)
     """)
 
     connection.commit()
@@ -88,14 +109,19 @@ def get_customer_by_email(email):
 
     return customer
 
-def insert_order(customer_name, total):
+def insert_order(customer_name, total, payment_id, payment_status):
 
     connection = connect_db()
 
     connection.execute("""
-        INSERT INTO orders (customer_name, total)
-        VALUES (?, ?)
-    """, (customer_name, total))
+        INSERT INTO orders (
+            customer_name,
+            total,
+            payment_id,
+            payment_status
+        )
+        VALUES (?, ?, ?, ?)
+    """, (customer_name, total, payment_id, payment_status))
 
     connection.commit()
     connection.close()

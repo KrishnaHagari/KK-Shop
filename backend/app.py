@@ -7,6 +7,7 @@ import sys
 import os
 import hmac
 import hashlib
+import sqlite3
 
 sys.path.append(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -54,6 +55,7 @@ def get_products():
         "products": product_list
     }
 
+
 @app.route("/api/orders", methods=["POST"])
 def create_order():
 
@@ -61,12 +63,40 @@ def create_order():
 
     customer_name = data.get("customer_name")
     total = data.get("total")
+    order_id = data.get("razorpay_order_id")
+    payment_id = data.get("razorpay_payment_id")
+    signature = data.get("razorpay_signature")
 
-    insert_order(customer_name, total)
+    if not customer_name or not total or not order_id or not payment_id or not signature:
+        return jsonify({
+            "message": "Required payment details are missing!"
+        }), 400
+
+    message = order_id + "|" + payment_id
+
+    expected_signature = hmac.new(
+        os.getenv("RAZORPAY_KEY_SECRET").encode(),
+        message.encode(),
+        hashlib.sha256
+    ).hexdigest()
+
+    if not hmac.compare_digest(expected_signature, signature):
+        return jsonify({
+            "message": "Payment verification failed!"
+        }), 400
+
+    try:
+        insert_order(customer_name, total, payment_id, "Paid")
+    except sqlite3.IntegrityError:
+        return jsonify({
+            "message": "This payment has already been used!"
+        }), 409
 
     return jsonify({
-        "message": "Order saved successfully!"
+        "message": "Order saved successfully!",
+        "payment_status": "Paid"
     }), 201
+
 
 @app.route("/api/orders", methods=["GET"])
 def display_orders():
