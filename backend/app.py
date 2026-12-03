@@ -161,6 +161,22 @@ def verify_payment():
         hashlib.sha256
     ).hexdigest()
 
+    payment_details = razorpay_client.payment.fetch(payment_id)
+    if payment_details["order_id"] != order_id:
+        return jsonify({
+            "message": "Payment order mismatch!"
+        }), 400
+
+    if payment_details["status"] != "captured":
+        expected_amount = payment_details["amount"]
+        if expected_amount != int(data.get("total", 0) * 100):
+            return jsonify({
+            "message": "Payment amount mismatch!"
+        }), 400
+        return jsonify({
+            "message": "Payment is not captured!"
+        }), 400
+
     if hmac.compare_digest(expected_signature, signature):
         return jsonify({
             "message": "Payment verified successfully!"
