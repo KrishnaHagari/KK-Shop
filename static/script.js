@@ -85,7 +85,9 @@ displayProducts(products);
 
 function viewDetails(index) {
   let selectedProduct = products[index];
-  let imagePath = "images/" + selectedProduct.image;
+  let imagePath = selectedProduct.image.startsWith("data:")
+    ? selectedProduct.image
+    : "images/" + selectedProduct.image;
 
   let productDetails = document.getElementById("product-details");
 

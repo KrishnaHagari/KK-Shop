@@ -13,7 +13,7 @@ sys.path.append(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 )
 
-from database.db import get_all_products, insert_order, get_all_orders,register_customer,get_customer_by_email
+from database.db import get_all_products,insert_product,delete_product, insert_order, get_all_orders,register_customer,get_customer_by_email
 
 app = Flask(__name__)
 
@@ -33,8 +33,27 @@ print("Razorpay Connected:", bool(razorpay_client))
 def home():
     return "KK Clothes Backend is Running!"
 
-@app.route("/api/products")
+
+@app.route("/api/products", methods=["GET", "POST"])
 def get_products():
+
+    if request.method == "POST":
+        data = request.get_json()
+
+        name = data.get("name")
+        price = data.get("price")
+        stock = data.get("stock")
+        category = data.get("category")
+        image = data.get("image")
+
+        if not name or price is None or stock is None or not category:
+            return jsonify({"message": "Required product details are missing!"}), 400
+
+        product_id = insert_product(name, price, stock, category, image)
+        return jsonify({
+            "message": "Product added successfully!",
+            "id": product_id
+        }), 201
 
     products = get_all_products()
 
@@ -50,11 +69,19 @@ def get_products():
             "image": product[5]
         })
 
-    return {
+    return jsonify({
         "message": "Products loaded successfully!",
         "products": product_list
-    }
+    })
 
+@app.route("/api/products/<int:product_id>", methods=["DELETE"])
+def remove_product(product_id):
+
+    delete_product(product_id)
+
+    return jsonify({
+        "message": "Product deleted successfully!"
+    }), 200
 
 @app.route("/api/orders", methods=["POST"])
 def create_order():

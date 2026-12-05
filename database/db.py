@@ -187,6 +187,7 @@ def remove_duplicate_products():
 
     print("Duplicate Products Removed!")
 
+
 def get_all_products():
 
     connection = connect_db()
@@ -198,6 +199,41 @@ def get_all_products():
     connection.close()
 
     return products
+
+def insert_product(name, price, stock, category, image):
+
+    connection = connect_db()
+
+    cursor = connection.execute(
+        """
+        INSERT INTO products (name, price, stock, category, image)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (name, price, stock, category, image)
+    )
+
+    product_id = cursor.lastrowid
+
+    connection.commit()
+    connection.close()
+
+    print("Product Added Successfully!")
+
+    return product_id
+
+def delete_product(product_id):
+
+    connection = connect_db()
+
+    connection.execute(
+        "DELETE FROM products WHERE id = ?",
+        (product_id,)
+    )
+
+    connection.commit()
+    connection.close()
+
+    print("Product Deleted Successfully!")
 
 if __name__ == "__main__":
 
