@@ -134,7 +134,8 @@ td {
 }
 
 #product-form input,
-#product-form select {
+#product-form select,
+#product-form textarea {
   padding: 12px;
   background-color: #222222;
   color: white;
@@ -297,6 +298,7 @@ td {
 
   #product-form input,
   #product-form select,
+  #product-form textarea,
   #product-form button {
     width: 100%;
     box-sizing: border-box;

@@ -490,6 +490,7 @@ productForm.addEventListener("submit", function (event) {
     return;
   }
   let productName = document.getElementById("product-name").value.trim();
+  let description = document.getElementById("product-description").value.trim();
   let productPrice = Number(document.getElementById("product-price").value);
   let productStock = Number(document.getElementById("product-stock").value);
   let productCategory = document
@@ -514,6 +515,7 @@ productForm.addEventListener("submit", function (event) {
       price: productPrice,
       stock: productStock,
       category: productCategory,
+      description: description,
       image: reader.result,
     };
 

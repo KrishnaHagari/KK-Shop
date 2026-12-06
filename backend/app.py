@@ -45,11 +45,12 @@ def get_products():
         stock = data.get("stock")
         category = data.get("category")
         image = data.get("image")
+        description = data.get("description", "")
 
         if not name or price is None or stock is None or not category:
             return jsonify({"message": "Required product details are missing!"}), 400
 
-        product_id = insert_product(name, price, stock, category, image)
+        product_id = insert_product(name, price, stock, category, image, description)
         return jsonify({
             "message": "Product added successfully!",
             "id": product_id
@@ -66,7 +67,8 @@ def get_products():
             "price": product[2],
             "stock": product[3],
             "category": product[4],
-            "image": product[5]
+            "image": product[5],
+            "description": product[6]
         })
 
     return jsonify({

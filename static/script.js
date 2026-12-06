@@ -114,7 +114,7 @@ function viewDetails(index) {
             Stock: ${selectedProduct.stock}
         </p>
 
-        <p>${selectedProduct.description}</p>
+        <p>${selectedProduct.description || "No description available"}</p>
 
         <button onclick="closeDetails()">Close Details</button>
 

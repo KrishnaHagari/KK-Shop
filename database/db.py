@@ -20,6 +20,18 @@ def create_products_table():
         )
     """)
 
+    columns = connection.execute(
+        "PRAGMA table_info(products)"
+    ).fetchall()
+
+    column_names = [column[1] for column in columns]
+
+    if "description" not in column_names:
+        connection.execute("""
+            ALTER TABLE products
+            ADD COLUMN description TEXT DEFAULT ''
+        """)
+
     connection.commit()
     connection.close()
 
@@ -200,16 +212,16 @@ def get_all_products():
 
     return products
 
-def insert_product(name, price, stock, category, image):
+def insert_product(name, price, stock, category, image, description=""):
 
     connection = connect_db()
 
     cursor = connection.execute(
         """
-        INSERT INTO products (name, price, stock, category, image)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO products (name, price, stock, category, image, description)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
-        (name, price, stock, category, image)
+        (name, price, stock, category, image, description)
     )
 
     product_id = cursor.lastrowid
