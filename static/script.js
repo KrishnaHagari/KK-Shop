@@ -206,32 +206,22 @@ function updateCart() {
 
   for (let item of cart) {
     cartItems.innerHTML += `
-            <p>
-                ${item.name} - ₹${item.price}
+      <div class="cart-item">
+        <div class="cart-item-info">
+          <h3>${item.name}</h3>
+          <p>Price: ₹${item.price}</p>
+          <p>Category: ${item.category}</p>
+          <p>Quantity: ${item.quantity}</p>
+          <p>Subtotal: ₹${item.price * item.quantity}</p>
+        </div>
 
-                Quantity: ${item.quantity}
-
-                Subtotal: ₹${item.price * item.quantity}
-
-                <button onclick="increaseQuantity('${item.name}')">
-                    +
-                </button>
-
-                <button onclick="decreaseQuantity('${item.name}')">
-                    -
-                </button>
-
-                <button onclick="removeFromCart('${item.name}')">
-                    Remove
-                </button>
-
-                ${item.name} - ₹${item.price}
-
-                Category: ${item.category}
-
-                Quantity: ${item.quantity}
-            </p>
-        `;
+        <div class="cart-item-actions">
+          <button onclick="increaseQuantity('${item.name}')">+</button>
+          <button onclick="decreaseQuantity('${item.name}')">-</button>
+          <button onclick="removeFromCart('${item.name}')">Remove</button>
+        </div>
+      </div>
+    `;
   }
 
   let totalQuantity = cart.reduce((sum, item) => sum + item.quantity, 0);
