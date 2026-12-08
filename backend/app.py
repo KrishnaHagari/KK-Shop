@@ -7,7 +7,7 @@ import sys
 import os
 import hmac
 import hashlib
-import sqlite3
+import psycopg
 
 sys.path.append(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -116,7 +116,7 @@ def create_order():
 
     try:
         insert_order(customer_name, total, payment_id, "Paid")
-    except sqlite3.IntegrityError:
+    except psycopg.errors.UniqueViolation:
         return jsonify({
             "message": "This payment has already been used!"
         }), 409

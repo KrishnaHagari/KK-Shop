@@ -1,76 +1,68 @@
-import sqlite3
+import pg8000.dbapi
+import os
+from dotenv import load_dotenv
+from urllib.parse import urlparse, unquote
 
 def connect_db():
-    connection = sqlite3.connect("database/kkclothes.db")
 
-    return connection
+    load_dotenv()
+
+    database_url = os.getenv("DATABASE_URL")
+    parsed_url = urlparse(database_url)
+
+    connection = pg8000.dbapi.connect(
+        user=unquote(parsed_url.username),
+        password=unquote(parsed_url.password),
+        host=parsed_url.hostname,
+        port=parsed_url.port or 5432,
+        database=parsed_url.path.lstrip("/"),
+        ssl_context=True
+    )
+
+    return connection 
 
 def create_products_table():
 
     connection = connect_db()
+    cursor = connection.cursor()
 
-    connection.execute("""
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS products (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             name TEXT NOT NULL,
-            price REAL NOT NULL,
+            price DOUBLE PRECISION NOT NULL,
             stock INTEGER DEFAULT 0,
             category TEXT,
-            image TEXT
+            image TEXT,
+            description TEXT DEFAULT ''
         )
     """)
 
-    columns = connection.execute(
-        "PRAGMA table_info(products)"
-    ).fetchall()
-
-    column_names = [column[1] for column in columns]
-
-    if "description" not in column_names:
-        connection.execute("""
-            ALTER TABLE products
-            ADD COLUMN description TEXT DEFAULT ''
-        """)
-
     connection.commit()
+    cursor.close()
     connection.close()
+
+    print("Products Table Created Successfully!")
 
 def create_orders_table():
 
     connection = connect_db()
+    cursor = connection.cursor()
 
-    connection.execute("""
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS orders (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             customer_name TEXT NOT NULL,
-            total REAL NOT NULL,
+            total DOUBLE PRECISION NOT NULL,
             status TEXT DEFAULT 'Pending',
-            payment_id TEXT,
+            payment_id TEXT UNIQUE,
             payment_status TEXT DEFAULT 'Pending',
             order_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
 
-    columns = [
-        row[1]
-        for row in connection.execute("PRAGMA table_info(orders)").fetchall()
-    ]
-
-    if "payment_id" not in columns:
-        connection.execute("ALTER TABLE orders ADD COLUMN payment_id TEXT")
-
-    if "payment_status" not in columns:
-        connection.execute(
-            "ALTER TABLE orders ADD COLUMN payment_status TEXT DEFAULT 'Pending'"
-        )
-
-    connection.execute("""
-    CREATE UNIQUE INDEX IF NOT EXISTS
-    idx_orders_payment_id
-    ON orders(payment_id)
-    """)
-
     connection.commit()
+    cursor.close()
     connection.close()
 
     print("Orders Table Created Successfully!")
@@ -78,10 +70,11 @@ def create_orders_table():
 def create_customers_table():
 
     connection = connect_db()
+    cursor = connection.cursor()
 
-    connection.execute("""
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS customers (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             name TEXT NOT NULL,
             email TEXT UNIQUE NOT NULL,
             password TEXT NOT NULL,
@@ -90,6 +83,7 @@ def create_customers_table():
     """)
 
     connection.commit()
+    cursor.close()
     connection.close()
 
     print("Customers Table Created Successfully!")
@@ -97,13 +91,15 @@ def create_customers_table():
 def register_customer(name, email, password):
 
     connection = connect_db()
+    cursor = connection.cursor()
 
-    connection.execute("""
+    cursor.execute("""
         INSERT INTO customers (name, email, password)
-        VALUES (?, ?, ?)
+        VALUES (%s, %s, %s)
     """, (name, email, password))
 
     connection.commit()
+    cursor.close()
     connection.close()
 
     print("Customer Registered Successfully!")
@@ -111,31 +107,38 @@ def register_customer(name, email, password):
 def get_customer_by_email(email):
 
     connection = connect_db()
+    cursor = connection.cursor()
 
-    customer = connection.execute("""
-        SELECT * FROM customers
-        WHERE email = ?
-    """, (email,)).fetchone()
+    cursor.execute("""
+    SELECT * FROM customers
+    WHERE email = %s
+    """, (email,))
+    
+    customer = cursor.fetchone()
 
+    cursor.close()
     connection.close()
+
 
     return customer
 
 def insert_order(customer_name, total, payment_id, payment_status):
 
     connection = connect_db()
+    cursor = connection.cursor()
 
-    connection.execute("""
+    cursor.execute("""
         INSERT INTO orders (
             customer_name,
             total,
             payment_id,
             payment_status
         )
-        VALUES (?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s)
     """, (customer_name, total, payment_id, payment_status))
 
     connection.commit()
+    cursor.close()
     connection.close()
 
     print("Order Saved Successfully!")
@@ -143,11 +146,12 @@ def insert_order(customer_name, total, payment_id, payment_status):
 def get_all_orders():
 
     connection = connect_db()
+    cursor = connection.cursor()
 
-    orders = connection.execute(
-        "SELECT * FROM orders"
-    ).fetchall()
+    cursor.execute("SELECT * FROM orders")
+    orders = cursor.fetchall()
 
+    cursor.close()
     connection.close()
 
     return orders
@@ -155,6 +159,7 @@ def get_all_orders():
 def insert_sample_products():
 
     connection = connect_db()
+    cursor = connection.cursor()
 
     products = [
         ("Shirt", 500, 10, "Men", "shirt.jpg"),
@@ -162,21 +167,21 @@ def insert_sample_products():
         ("T-Shirt", 400, 8, "Men", "tshirt.jpg")
     ]
 
-    existing_products = connection.execute(
-        "SELECT COUNT(*) FROM products"
-    ).fetchone()[0]
+    cursor.execute("SELECT COUNT(*) FROM products")
+    existing_products = cursor.fetchone()[0]
 
     if existing_products > 0:
         connection.close()
         print("Products Already Exist!")
         return
 
-    connection.executemany("""
+    cursor.executemany("""
         INSERT INTO products (name, price, stock, category, image)
-        VALUES (?, ?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s, %s)
     """, products)
 
     connection.commit()
+    cursor.close()
     connection.close()
 
     print("Sample Products Inserted Successfully!")
@@ -184,8 +189,9 @@ def insert_sample_products():
 def remove_duplicate_products():
 
     connection = connect_db()
+    cursor = connection.cursor()
 
-    connection.execute("""
+    cursor.execute("""
         DELETE FROM products
         WHERE id NOT IN (
             SELECT MIN(id)
@@ -195,6 +201,7 @@ def remove_duplicate_products():
     """)
 
     connection.commit()
+    cursor.close()
     connection.close()
 
     print("Duplicate Products Removed!")
@@ -203,11 +210,12 @@ def remove_duplicate_products():
 def get_all_products():
 
     connection = connect_db()
+    cursor = connection.cursor()
 
-    products = connection.execute(
-        "SELECT * FROM products"
-    ).fetchall()
+    cursor.execute("SELECT * FROM products")
+    products = cursor.fetchall()
 
+    cursor.close()
     connection.close()
 
     return products
@@ -215,18 +223,21 @@ def get_all_products():
 def insert_product(name, price, stock, category, image, description=""):
 
     connection = connect_db()
+    cursor = connection.cursor()
 
-    cursor = connection.execute(
+    cursor.execute(
         """
         INSERT INTO products (name, price, stock, category, image, description)
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        RETURNING id
         """,
         (name, price, stock, category, image, description)
     )
 
-    product_id = cursor.lastrowid
+    product_id = cursor.fetchone()[0]
 
     connection.commit()
+    cursor.close()
     connection.close()
 
     print("Product Added Successfully!")
@@ -236,13 +247,15 @@ def insert_product(name, price, stock, category, image, description=""):
 def delete_product(product_id):
 
     connection = connect_db()
+    cursor = connection.cursor()
 
-    connection.execute(
-        "DELETE FROM products WHERE id = ?",
+    cursor.execute(
+        "DELETE FROM products WHERE id = %s",
         (product_id,)
     )
 
     connection.commit()
+    cursor.close()
     connection.close()
 
     print("Product Deleted Successfully!")
