@@ -7,7 +7,7 @@ import sys
 import os
 import hmac
 import hashlib
-import psycopg
+import pg8000.dbapi
 
 sys.path.append(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -116,7 +116,7 @@ def create_order():
 
     try:
         insert_order(customer_name, total, payment_id, "Paid")
-    except psycopg.errors.UniqueViolation:
+    except pg8000.dbapi.IntegrityError:
         return jsonify({
             "message": "This payment has already been used!"
         }), 409

@@ -260,12 +260,21 @@ def delete_product(product_id):
 
     print("Product Deleted Successfully!")
 
+
 if __name__ == "__main__":
 
     create_products_table()
     create_orders_table()
     create_customers_table()
-    orders = get_all_orders()
 
-    for order in orders:
-        print(order)
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    for table in ["products", "orders", "customers"]:
+        cursor.execute(f"SELECT COUNT(*) FROM {table}")
+        count = cursor.fetchone()[0]
+
+        print(f"{table.capitalize()}: {count}")
+
+    cursor.close()
+    connection.close()
