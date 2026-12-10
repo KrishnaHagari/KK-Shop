@@ -1,14 +1,18 @@
 import pg8000.dbapi
 import os
+import time
+import socket
 from dotenv import load_dotenv
 from urllib.parse import urlparse, unquote
 
 def connect_db():
 
     load_dotenv()
+    socket.setdefaulttimeout(15)
 
-    database_url = os.getenv("DATABASE_URL")
+    database_url = os.getenv("DATABASE_URL_POOLED") or os.getenv("DATABASE_URL")
     parsed_url = urlparse(database_url)
+    print("Database Host:", parsed_url.hostname)
 
     connection = pg8000.dbapi.connect(
         user=unquote(parsed_url.username),
@@ -90,15 +94,28 @@ def create_customers_table():
 
 def register_customer(name, email, password):
 
+    start = time.time()
+
     connection = connect_db()
+    print("Connection Time:", time.time() - start)
+
     cursor = connection.cursor()
+
+    query_start = time.time()
 
     cursor.execute("""
         INSERT INTO customers (name, email, password)
         VALUES (%s, %s, %s)
     """, (name, email, password))
 
+    print("Insert Time:", time.time() - query_start)
+
+    commit_start = time.time()
+
     connection.commit()
+
+    print("Commit Time:", time.time() - commit_start)
+
     cursor.close()
     connection.close()
 

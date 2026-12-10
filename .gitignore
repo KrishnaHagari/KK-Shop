@@ -2,3 +2,4 @@ __pycache__/
 .env
 .venv/
 database/kkclothes.db
+database/kkclothes_backup.db

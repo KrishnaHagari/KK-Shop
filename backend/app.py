@@ -234,10 +234,20 @@ def register():
             "message": "Password must be at least 8 characters!"
         }), 400
 
-    hashed_password = generate_password_hash(password)
+    import time
 
+    start_time = time.time()
+    
+    hashed_password = generate_password_hash(password)
+    
+    print("Password Hash Time:", time.time() - start_time)
+    
+    db_start = time.time()
+    
     try:
         register_customer(name, email, hashed_password)
+
+        print("Database Time:", time.time() - db_start)
 
     except Exception as error:
         print("Registration Error:", error)
