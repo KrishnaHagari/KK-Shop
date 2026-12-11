@@ -125,11 +125,7 @@ function saveAdminProducts() {
   localStorage.setItem("kkProducts", JSON.stringify(adminProducts));
 }
 
-let adminOrders = JSON.parse(localStorage.getItem("kkOrders")) || [
-  { id: "KK101", customer: "Rahul", total: 1700, status: "Pending" },
-  { id: "KK102", customer: "Ananya", total: 1200, status: "Processing" },
-  { id: "KK103", customer: "Kiran", total: 800, status: "Delivered" },
-];
+let adminOrders = [];
 
 adminProducts.forEach((product) => {
   if (!product.image) {
@@ -231,12 +227,44 @@ function displayAdminOrders() {
 
 displayAdminOrders();
 
-function updateOrderStatus(index, newStatus) {
-  adminOrders[index].status = newStatus;
+async function updateOrderStatus(index, newStatus) {
+  let order = adminOrders[index];
+  let oldStatus = order.status;
 
-  saveAdminOrders();
+  // Immediate UI update
+  order.status = newStatus;
 
-  displayAdminOrders();
+  let statusSelect = document.getElementById(`order-status-${index}`);
+  console.log("Selected status:", newStatus);
+  console.log("Dropdown element:", statusSelect);
+  statusSelect.value = newStatus;
+
+  statusSelect.className = `order-status-select ${newStatus.toLowerCase()}`;
+
+  try {
+    let response = await fetch(`http://127.0.0.1:5000/api/orders/${order.id}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        status: newStatus,
+      }),
+    });
+
+    let data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message);
+    }
+  } catch (error) {
+    console.error("Status update failed:", error);
+
+    // Restore old status if update fails
+    order.status = oldStatus;
+    statusSelect.value = oldStatus;
+    statusSelect.className = `order-status-select ${oldStatus.toLowerCase()}`;
+  }
 }
 
 function viewOrderDetails(index) {

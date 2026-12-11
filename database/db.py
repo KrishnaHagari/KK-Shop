@@ -8,11 +8,15 @@ from urllib.parse import urlparse, unquote
 def connect_db():
 
     load_dotenv()
-    socket.setdefaulttimeout(15)
 
     database_url = os.getenv("DATABASE_URL_POOLED") or os.getenv("DATABASE_URL")
     parsed_url = urlparse(database_url)
     print("Database Host:", parsed_url.hostname)
+    ipv4_address = socket.gethostbyname(parsed_url.hostname)
+    db_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    db_socket.settimeout(10)
+    db_socket.connect((ipv4_address, parsed_url.port or 5432))
+    db_socket.settimeout(None)
 
     connection = pg8000.dbapi.connect(
         user=unquote(parsed_url.username),
@@ -20,7 +24,8 @@ def connect_db():
         host=parsed_url.hostname,
         port=parsed_url.port or 5432,
         database=parsed_url.path.lstrip("/"),
-        ssl_context=True
+        ssl_context=True,
+        sock=db_socket
     )
 
     return connection 
@@ -165,7 +170,7 @@ def get_all_orders():
     connection = connect_db()
     cursor = connection.cursor()
 
-    cursor.execute("SELECT * FROM orders")
+    cursor.execute("SELECT * FROM orders ORDER BY id ASC")
     orders = cursor.fetchall()
 
     cursor.close()
@@ -276,6 +281,23 @@ def delete_product(product_id):
     connection.close()
 
     print("Product Deleted Successfully!")
+
+def update_order_status(order_id, new_status):
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    cursor.execute(
+        "UPDATE orders SET status = %s WHERE id = %s",
+        (new_status, order_id)
+    )
+
+    connection.commit()
+
+    cursor.close()
+    connection.close()
+
+    return True
 
 
 if __name__ == "__main__":

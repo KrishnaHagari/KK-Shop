@@ -13,7 +13,7 @@ sys.path.append(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 )
 
-from database.db import get_all_products,insert_product,delete_product, insert_order, get_all_orders,register_customer,get_customer_by_email
+from database.db import get_all_products,insert_product,delete_product, insert_order, get_all_orders,register_customer,get_customer_by_email,update_order_status
 
 app = Flask(__name__)
 
@@ -147,6 +147,29 @@ def display_orders():
         "message": "Orders loaded successfully!",
         "orders": order_list
     })
+
+@app.route("/api/orders/<int:order_id>", methods=["PUT"])
+def change_order_status(order_id):
+
+    data = request.get_json()
+    new_status = data.get("status")
+
+    if new_status not in ["Pending", "Processing", "Shipped", "Delivered"]:
+        return jsonify({
+            "message": "Invalid order status!"
+        }), 400
+
+    try:
+        update_order_status(order_id, new_status)
+
+        return jsonify({
+            "message": "Order status updated successfully!"
+        }), 200
+
+    except Exception as e:
+        return jsonify({
+            "message": str(e)
+        }), 500
 
 @app.route("/api/payment/create-order", methods=["POST"])
 def create_payment_order():
