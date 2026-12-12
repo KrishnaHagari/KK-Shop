@@ -231,11 +231,18 @@ def remove_duplicate_products():
 
 def get_all_products():
 
-    connection = connect_db()
-    cursor = connection.cursor()
+    start = time.perf_counter()
 
+    connection = connect_db()
+    print("DB Connection Time:", time.perf_counter() - start)
+
+    query_start = time.perf_counter()
+
+    cursor = connection.cursor()
     cursor.execute("SELECT * FROM products")
     products = cursor.fetchall()
+
+    print("Products Query Time:", time.perf_counter() - query_start)
 
     cursor.close()
     connection.close()
@@ -266,6 +273,26 @@ def insert_product(name, price, stock, category, image, description=""):
 
     return product_id
 
+def update_product_image(product_id, image):
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    cursor.execute(
+        """
+        UPDATE products
+        SET image = %s
+        WHERE id = %s
+        """,
+        (image, product_id)
+    )
+
+    connection.commit()
+    cursor.close()
+    connection.close()
+
+    print("Product Image Updated Successfully!")
+    
 def delete_product(product_id):
 
     connection = connect_db()

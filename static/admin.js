@@ -301,6 +301,7 @@ function viewOrderDetails(index) {
 }
 
 async function loadAdminProductsFromBackend() {
+  console.time("Admin Products Loading");
   try {
     let response = await fetch("http://127.0.0.1:5000/api/products");
 
@@ -313,6 +314,8 @@ async function loadAdminProductsFromBackend() {
     adminProducts = data.products;
 
     displayAdminProducts();
+
+    console.timeEnd("Admin Products Loading");
 
     console.log("Admin Products Loaded from Database!", adminProducts);
   } catch (error) {
@@ -686,6 +689,7 @@ function editProduct(index) {
 displayCategories();
 
 async function loadAdminOrdersFromBackend() {
+  console.time("Admin Orders Loading");
   try {
     let response = await fetch("http://127.0.0.1:5000/api/orders");
 
@@ -704,6 +708,7 @@ async function loadAdminOrdersFromBackend() {
     }));
 
     displayAdminOrders();
+    console.timeEnd("Admin Orders Loading");
 
     console.log("Admin Orders Loaded from Database!");
   } catch (error) {

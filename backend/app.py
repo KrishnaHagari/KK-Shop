@@ -13,7 +13,7 @@ sys.path.append(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 )
 
-from database.db import get_all_products,insert_product,delete_product, insert_order, get_all_orders,register_customer,get_customer_by_email,update_order_status
+from database.db import get_all_products,insert_product,delete_product, insert_order, get_all_orders,register_customer,get_customer_by_email,update_order_status,update_product_image
 
 app = Flask(__name__)
 
@@ -316,6 +316,25 @@ def login():
             "email": customer[2]
         }
     }), 200
+
+@app.route("/api/products/<int:product_id>/image", methods=["PUT"])
+def change_product_image(product_id):
+
+    data = request.get_json()
+    image = data.get("image")
+
+    if not image:
+        return jsonify({"message": "Image is required!"}), 400
+
+    try:
+        update_product_image(product_id, image)
+
+        return jsonify({
+            "message": "Product image updated successfully!"
+        }), 200
+
+    except Exception as e:
+        return jsonify({"message": str(e)}), 500
 
 if __name__ == "__main__":
     app.run(debug=True)
