@@ -122,7 +122,10 @@ function deleteCategory(categoryName) {
 }
 
 function saveAdminProducts() {
-  localStorage.setItem("kkProducts", JSON.stringify(adminProducts));
+  localStorage.setItem(
+    "kkProducts",
+    JSON.stringify(adminProducts.map(({ image, ...product }) => product)),
+  );
 }
 
 let adminOrders = [];

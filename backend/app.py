@@ -3,6 +3,7 @@ from flask_cors import CORS
 from werkzeug.security import generate_password_hash, check_password_hash
 import razorpay
 from dotenv import load_dotenv
+from PIL import Image
 import sys
 import os
 import hmac
@@ -45,6 +46,27 @@ def get_products():
         stock = data.get("stock")
         category = data.get("category")
         image = data.get("image")
+        if image and image.startswith("data:image"):
+            import base64
+            from io import BytesIO
+            
+            image_data = image.split(",", 1)[1]
+
+            image_bytes = base64.b64decode(image_data)    
+            print("Original Image Bytes:", len(image_bytes))
+
+            img = Image.open(BytesIO(image_bytes))
+            img = img.convert("RGB")
+
+            output = BytesIO()
+            img.save(output, format="JPEG", quality=40, optimize=True)
+            print("Compressed Image Bytes:", len(output.getvalue()))
+
+            print("Compressed Image Size:", len(output.getvalue()) / 1024, "KB")
+
+            image = "data:image/jpeg;base64," + base64.b64encode(
+            output.getvalue()
+).decode("utf-8")
         description = data.get("description", "")
 
         if not name or price is None or stock is None or not category:

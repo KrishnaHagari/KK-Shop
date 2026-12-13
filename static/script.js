@@ -52,9 +52,12 @@ function displayProducts(productArray) {
     productList.innerHTML += `
             <div class="product-card">
                <img src="${
+                 productArray[i].image &&
                  productArray[i].image.startsWith("data:")
                    ? productArray[i].image
-                   : "images/" + productArray[i].image
+                   : productArray[i].image
+                     ? "images/" + productArray[i].image
+                     : "images/placeholder.jpg"
                }"
     alt="${productArray[i].name}">
 
@@ -453,6 +456,7 @@ async function loadProductsFromBackend() {
     filterProducts();
 
     console.log("Products loaded from Python Backend!");
+    console.log("Loaded Products:", products);
   } catch (error) {
     console.log("Backend Connection Error:", error);
   }
