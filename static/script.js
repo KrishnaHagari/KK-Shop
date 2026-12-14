@@ -447,13 +447,18 @@ displayStoreCategories();
 
 async function loadProductsFromBackend() {
   try {
-    let response = await fetch("http://127.0.0.1:5000/api/products");
+    console.time("Frontend Products Loading");
 
+    let response = await fetch("http://127.0.0.1:5000/api/products");
     let data = await response.json();
 
     products = data.products;
 
     filterProducts();
+
+    await loadProductImages();
+
+    console.timeEnd("Frontend Products Loading");
 
     console.log("Products loaded from Python Backend!");
     console.log("Loaded Products:", products);
@@ -463,3 +468,27 @@ async function loadProductsFromBackend() {
 }
 
 loadProductsFromBackend();
+
+async function loadProductImages() {
+  try {
+    let response = await fetch("http://127.0.0.1:5000/api/products/images");
+
+    let data = await response.json();
+
+    let imageMap = {};
+
+    data.images.forEach((item) => {
+      imageMap[item.id] = item.image;
+    });
+
+    products.forEach((product) => {
+      product.image = imageMap[product.id] || null;
+    });
+
+    filterProducts();
+
+    console.log("Product Images Loaded!");
+  } catch (error) {
+    console.log("Image Loading Error:", error);
+  }
+}

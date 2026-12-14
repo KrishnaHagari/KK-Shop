@@ -249,6 +249,57 @@ def get_all_products():
 
     return products
 
+def get_products_without_images():
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        SELECT id, name, price, stock, category, description
+        FROM products
+    """)
+
+    products = cursor.fetchall()
+
+    cursor.close()
+    connection.close()
+
+    return products
+
+def get_product_image(product_id):
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    cursor.execute(
+        "SELECT image FROM products WHERE id = %s",
+        (product_id,)
+    )
+
+    result = cursor.fetchone()
+
+    cursor.close()
+    connection.close()
+
+    return result[0] if result else None
+
+def get_all_product_images():
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        SELECT id, image
+        FROM products
+    """)
+
+    images = cursor.fetchall()
+
+    cursor.close()
+    connection.close()
+
+    return images
+
 def insert_product(name, price, stock, category, image, description=""):
 
     connection = connect_db()

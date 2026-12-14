@@ -14,7 +14,20 @@ sys.path.append(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 )
 
-from database.db import get_all_products,insert_product,delete_product, insert_order, get_all_orders,register_customer,get_customer_by_email,update_order_status,update_product_image
+from database.db import (
+    get_all_products,
+    get_products_without_images,
+    get_product_image,
+    get_all_product_images,
+    insert_product,
+    delete_product,
+    insert_order,
+    get_all_orders,
+    register_customer,
+    get_customer_by_email,
+    update_order_status,
+    update_product_image
+)
 
 app = Flask(__name__)
 
@@ -78,7 +91,10 @@ def get_products():
             "id": product_id
         }), 201
 
-    products = get_all_products()
+    import time
+    start_time = time.time()
+    products = get_products_without_images()
+    print("Products Query Time:", time.time() - start_time)
 
     product_list = []
 
@@ -89,13 +105,42 @@ def get_products():
             "price": product[2],
             "stock": product[3],
             "category": product[4],
-            "image": product[5],
-            "description": product[6]
+            "description": product[5]
         })
 
     return jsonify({
         "message": "Products loaded successfully!",
         "products": product_list
+    })
+
+@app.route("/api/products/<int:product_id>/image", methods=["GET"])
+def get_product_image_api(product_id):
+
+    image = get_product_image(product_id)
+
+    if image is None:
+        return jsonify({"message": "Image not found!"}), 404
+
+    return jsonify({
+        "id": product_id,
+        "image": image
+    })
+
+@app.route("/api/products/images", methods=["GET"])
+def get_all_product_images_api():
+
+    images = get_all_product_images()
+
+    image_list = []
+
+    for product_id, image in images:
+        image_list.append({
+            "id": product_id,
+            "image": image
+        })
+
+    return jsonify({
+        "images": image_list
     })
 
 @app.route("/api/products/<int:product_id>", methods=["DELETE"])
