@@ -1,3 +1,4 @@
+
 import pg8000.dbapi
 import os
 import time
@@ -5,18 +6,50 @@ import socket
 from dotenv import load_dotenv
 from urllib.parse import urlparse, unquote
 
+
+# ==========================================
+# DATABASE CONNECTION
+# ==========================================
+
 def connect_db():
 
     load_dotenv()
 
-    database_url = os.getenv("DATABASE_URL_POOLED") or os.getenv("DATABASE_URL")
+    total_start = time.perf_counter()
+
+    database_url = (
+        os.getenv("DATABASE_URL_POOLED")
+        or os.getenv("DATABASE_URL")
+    )
+
     parsed_url = urlparse(database_url)
+
     print("Database Host:", parsed_url.hostname)
+
+    # DNS Lookup Timing
+    dns_start = time.perf_counter()
+
     ipv4_address = socket.gethostbyname(parsed_url.hostname)
+
+    print("DNS LOOKUP TIME:", time.perf_counter() - dns_start)
+
+    # Socket Connection Timing
     db_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     db_socket.settimeout(10)
-    db_socket.connect((ipv4_address, parsed_url.port or 5432))
+
+    socket_start = time.perf_counter()
+
+    db_socket.connect((
+        ipv4_address,
+        parsed_url.port or 5432
+    ))
+
+    print("SOCKET TIME:", time.perf_counter() - socket_start)
+
     db_socket.settimeout(None)
+
+    # PostgreSQL Connection Timing
+    postgres_start = time.perf_counter()
 
     connection = pg8000.dbapi.connect(
         user=unquote(parsed_url.username),
@@ -28,7 +61,22 @@ def connect_db():
         sock=db_socket
     )
 
-    return connection 
+    print(
+        "POSTGRES CONNECT TIME:",
+        time.perf_counter() - postgres_start
+    )
+
+    print(
+        "TOTAL CONNECTION TIME:",
+        time.perf_counter() - total_start
+    )
+
+    return connection
+
+
+# ==========================================
+# CREATE TABLES
+# ==========================================
 
 def create_products_table():
 
@@ -53,6 +101,7 @@ def create_products_table():
 
     print("Products Table Created Successfully!")
 
+
 def create_orders_table():
 
     connection = connect_db()
@@ -76,6 +125,7 @@ def create_orders_table():
 
     print("Orders Table Created Successfully!")
 
+
 def create_customers_table():
 
     connection = connect_db()
@@ -96,6 +146,11 @@ def create_customers_table():
     connection.close()
 
     print("Customers Table Created Successfully!")
+
+
+# ==========================================
+# CUSTOMER FUNCTIONS
+# ==========================================
 
 def register_customer(name, email, password):
 
@@ -126,23 +181,28 @@ def register_customer(name, email, password):
 
     print("Customer Registered Successfully!")
 
+
 def get_customer_by_email(email):
 
     connection = connect_db()
     cursor = connection.cursor()
 
     cursor.execute("""
-    SELECT * FROM customers
-    WHERE email = %s
+        SELECT * FROM customers
+        WHERE email = %s
     """, (email,))
-    
+
     customer = cursor.fetchone()
 
     cursor.close()
     connection.close()
 
-
     return customer
+
+
+# ==========================================
+# ORDER FUNCTIONS
+# ==========================================
 
 def insert_order(customer_name, total, payment_id, payment_status):
 
@@ -165,6 +225,7 @@ def insert_order(customer_name, total, payment_id, payment_status):
 
     print("Order Saved Successfully!")
 
+
 def get_all_orders():
 
     connection = connect_db()
@@ -177,6 +238,11 @@ def get_all_orders():
     connection.close()
 
     return orders
+
+
+# ==========================================
+# SAMPLE PRODUCTS
+# ==========================================
 
 def insert_sample_products():
 
@@ -208,6 +274,7 @@ def insert_sample_products():
 
     print("Sample Products Inserted Successfully!")
 
+
 def remove_duplicate_products():
 
     connection = connect_db()
@@ -229,6 +296,10 @@ def remove_duplicate_products():
     print("Duplicate Products Removed!")
 
 
+# ==========================================
+# PRODUCT FUNCTIONS
+# ==========================================
+
 def get_all_products():
 
     start = time.perf_counter()
@@ -249,6 +320,7 @@ def get_all_products():
 
     return products
 
+
 def get_products_without_images():
 
     connection = connect_db()
@@ -265,6 +337,7 @@ def get_products_without_images():
     connection.close()
 
     return products
+
 
 def get_product_image(product_id):
 
@@ -283,9 +356,20 @@ def get_product_image(product_id):
 
     return result[0] if result else None
 
+
 def get_all_product_images():
 
+    start = time.perf_counter()
+
     connection = connect_db()
+
+    print(
+        "IMAGE DB CONNECTION:",
+        time.perf_counter() - start
+    )
+
+    query_start = time.perf_counter()
+
     cursor = connection.cursor()
 
     cursor.execute("""
@@ -295,10 +379,32 @@ def get_all_product_images():
 
     images = cursor.fetchall()
 
+    print("TOTAL IMAGES:", len(images))
+
+    print(
+        "TOTAL IMAGE DATA SIZE:",
+        sum(len(str(image[1])) for image in images) / 1024,
+        "KB"
+    )
+
+    for product_id, image in images:
+        print(
+            "PRODUCT IMAGE:",
+            product_id,
+            len(str(image)) / 1024,
+            "KB"
+        )
+
+    print(
+        "IMAGE QUERY TIME:",
+        time.perf_counter() - query_start
+    )
+
     cursor.close()
     connection.close()
 
     return images
+
 
 def insert_product(name, price, stock, category, image, description=""):
 
@@ -324,6 +430,7 @@ def insert_product(name, price, stock, category, image, description=""):
 
     return product_id
 
+
 def update_product_image(product_id, image):
 
     connection = connect_db()
@@ -343,7 +450,8 @@ def update_product_image(product_id, image):
     connection.close()
 
     print("Product Image Updated Successfully!")
-    
+
+
 def delete_product(product_id):
 
     connection = connect_db()
@@ -359,6 +467,11 @@ def delete_product(product_id):
     connection.close()
 
     print("Product Deleted Successfully!")
+
+
+# ==========================================
+# UPDATE ORDER STATUS
+# ==========================================
 
 def update_order_status(order_id, new_status):
 
@@ -378,6 +491,10 @@ def update_order_status(order_id, new_status):
     return True
 
 
+# ==========================================
+# DATABASE TEST
+# ==========================================
+
 if __name__ == "__main__":
 
     create_products_table()
@@ -388,6 +505,7 @@ if __name__ == "__main__":
     cursor = connection.cursor()
 
     for table in ["products", "orders", "customers"]:
+
         cursor.execute(f"SELECT COUNT(*) FROM {table}")
         count = cursor.fetchone()[0]
 

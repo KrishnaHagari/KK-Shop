@@ -9,10 +9,37 @@ import os
 import hmac
 import hashlib
 import pg8000.dbapi
+import time
+import threading
 
 sys.path.append(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 )
+
+app = Flask(__name__)
+
+CORS(app)
+
+load_dotenv()
+
+# Product Image and Metadata Cache
+PRODUCT_IMAGES_CACHE = None
+PRODUCTS_CACHE = None
+
+IMAGE_CACHE_LOCK = threading.Lock()
+
+
+def clear_product_image_cache():
+
+    global PRODUCT_IMAGES_CACHE, PRODUCTS_CACHE
+
+    with IMAGE_CACHE_LOCK:
+        PRODUCT_IMAGES_CACHE = None
+        PRODUCTS_CACHE = None
+
+    print("PRODUCT IMAGE CACHE CLEARED")
+    print("PRODUCT METADATA CACHE CLEARED")
+
 
 from database.db import (
     get_all_products,
@@ -29,18 +56,13 @@ from database.db import (
     update_product_image
 )
 
-app = Flask(__name__)
-
-CORS(app)
-
-load_dotenv()
-
 razorpay_client = razorpay.Client(
     auth=(
         os.getenv("RAZORPAY_KEY_ID"),
         os.getenv("RAZORPAY_KEY_SECRET")
     )
 )
+
 print("Razorpay Connected:", bool(razorpay_client))
 
 @app.route("/")
@@ -50,6 +72,8 @@ def home():
 
 @app.route("/api/products", methods=["GET", "POST"])
 def get_products():
+
+    global PRODUCTS_CACHE
 
     if request.method == "POST":
         data = request.get_json()
@@ -72,7 +96,7 @@ def get_products():
             img = img.convert("RGB")
 
             output = BytesIO()
-            img.save(output, format="JPEG", quality=40, optimize=True)
+            img.save(output, format="JPEG", quality=20, optimize=True)
             print("Compressed Image Bytes:", len(output.getvalue()))
 
             print("Compressed Image Size:", len(output.getvalue()) / 1024, "KB")
@@ -86,20 +110,24 @@ def get_products():
             return jsonify({"message": "Required product details are missing!"}), 400
 
         product_id = insert_product(name, price, stock, category, image, description)
+        clear_product_image_cache()
         return jsonify({
             "message": "Product added successfully!",
             "id": product_id
         }), 201
 
-    import time
-    start_time = time.time()
-    products = get_products_without_images()
-    print("Products Query Time:", time.time() - start_time)
+    if PRODUCTS_CACHE is None:
 
-    product_list = []
+        print("PRODUCT CACHE MISS - Loading from Neon")
 
-    for product in products:
-        product_list.append({
+        start_time = time.perf_counter()
+
+        products = get_products_without_images()
+
+        product_list = []
+
+        for product in products:
+            product_list.append({
             "id": product[0],
             "name": product[1],
             "price": product[2],
@@ -107,6 +135,18 @@ def get_products():
             "category": product[4],
             "description": product[5]
         })
+
+        PRODUCTS_CACHE = product_list
+
+        print(
+        "PRODUCT CACHE LOAD TIME:",
+        time.perf_counter() - start_time
+    )
+
+    else:
+        print("PRODUCT CACHE HIT - Loading from Memory")
+
+    product_list = PRODUCTS_CACHE
 
     return jsonify({
         "message": "Products loaded successfully!",
@@ -129,15 +169,32 @@ def get_product_image_api(product_id):
 @app.route("/api/products/images", methods=["GET"])
 def get_all_product_images_api():
 
-    images = get_all_product_images()
+    global PRODUCT_IMAGES_CACHE
 
-    image_list = []
+    start = time.perf_counter()
 
-    for product_id, image in images:
-        image_list.append({
-            "id": product_id,
-            "image": image
-        })
+    with IMAGE_CACHE_LOCK:
+
+        if PRODUCT_IMAGES_CACHE is None:
+
+            print("IMAGE CACHE MISS - Loading from Neon")
+
+            images = get_all_product_images()
+
+            PRODUCT_IMAGES_CACHE = [
+                {
+                    "id": product_id,
+                    "image": image
+                }
+                for product_id, image in images
+            ]
+
+        else:
+            print("IMAGE CACHE HIT - Loading from Memory")
+
+        image_list = PRODUCT_IMAGES_CACHE
+
+    print("IMAGE API TOTAL TIME:", time.perf_counter() - start)
 
     return jsonify({
         "images": image_list
@@ -147,6 +204,7 @@ def get_all_product_images_api():
 def remove_product(product_id):
 
     delete_product(product_id)
+    clear_product_image_cache()
 
     return jsonify({
         "message": "Product deleted successfully!"
@@ -395,6 +453,7 @@ def change_product_image(product_id):
 
     try:
         update_product_image(product_id, image)
+        clear_product_image_cache()
 
         return jsonify({
             "message": "Product image updated successfully!"

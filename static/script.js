@@ -57,7 +57,7 @@ function displayProducts(productArray) {
                    ? productArray[i].image
                    : productArray[i].image
                      ? "images/" + productArray[i].image
-                     : "images/placeholder.jpg"
+                     : "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Crect width='100%25' height='100%25' fill='%23eeeeee'/%3E%3Ctext x='50%25' y='50%25' font-size='18' text-anchor='middle' fill='%23666666'%3ENo Image%3C/text%3E%3C/svg%3E"
                }"
     alt="${productArray[i].name}">
 
@@ -455,8 +455,9 @@ async function loadProductsFromBackend() {
     products = data.products;
 
     filterProducts();
-
+    console.time("Image Loading");
     await loadProductImages();
+    console.timeEnd("Image Loading");
 
     console.timeEnd("Frontend Products Loading");
 
