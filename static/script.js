@@ -1,3 +1,4 @@
+const API_BASE_URL = "http://127.0.0.1:5000";
 console.log("KK SHOP LOADED");
 
 // 1. Product Details
@@ -265,7 +266,7 @@ async function checkout() {
   try {
     // Step 1: Create Razorpay order
     let orderResponse = await fetch(
-      "http://127.0.0.1:5000/api/payment/create-order",
+      `${API_BASE_URL}/api/payment/create-order`,
       {
         method: "POST",
         headers: {
@@ -294,7 +295,7 @@ async function checkout() {
         try {
           // Step 3: Verify payment
           let verifyResponse = await fetch(
-            "http://127.0.0.1:5000/api/payment/verify",
+            `${API_BASE_URL}/api/payment/verify`,
             {
               method: "POST",
               headers: {
@@ -311,7 +312,7 @@ async function checkout() {
           }
 
           // Step 4: Save order after payment verification
-          let saveResponse = await fetch("http://127.0.0.1:5000/api/orders", {
+          let saveResponse = await fetch(`${API_BASE_URL}/api/orders`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -449,7 +450,7 @@ async function loadProductsFromBackend() {
   try {
     console.time("Frontend Products Loading");
 
-    let response = await fetch("http://127.0.0.1:5000/api/products");
+    let response = await fetch(`${API_BASE_URL}/api/products`);
     let data = await response.json();
 
     products = data.products;
@@ -472,7 +473,7 @@ loadProductsFromBackend();
 
 async function loadProductImages() {
   try {
-    let response = await fetch("http://127.0.0.1:5000/api/products/images");
+    let response = await fetch(`${API_BASE_URL}/api/products/images`);
 
     let data = await response.json();
 
