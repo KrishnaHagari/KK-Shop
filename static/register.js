@@ -9,19 +9,22 @@ registerForm.addEventListener("submit", async function (event) {
 
   try {
     console.time("Registration Time");
-    let response = await fetch("http://127.0.0.1:5000/api/register", {
-      method: "POST",
+    let response = await fetch(
+      "https://kk-shop-92ql.onrender.com/api/register",
+      {
+        method: "POST",
 
-      headers: {
-        "Content-Type": "application/json",
+        headers: {
+          "Content-Type": "application/json",
+        },
+
+        body: JSON.stringify({
+          name: name,
+          email: email,
+          password: password,
+        }),
       },
-
-      body: JSON.stringify({
-        name: name,
-        email: email,
-        password: password,
-      }),
-    });
+    );
 
     let data = await response.json();
 
@@ -31,6 +34,7 @@ registerForm.addEventListener("submit", async function (event) {
 
     if (response.ok) {
       registerForm.reset();
+      window.location.href = "login.html";
     }
   } catch (error) {
     console.error("Registration Error:", error);

@@ -7,7 +7,7 @@ loginForm.addEventListener("submit", async function (event) {
   let password = document.getElementById("login-password").value;
 
   try {
-    let response = await fetch("http://127.0.0.1:5000/api/login", {
+    let response = await fetch("https://kk-shop-92ql.onrender.com/api/login", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -24,6 +24,7 @@ loginForm.addEventListener("submit", async function (event) {
 
     if (response.ok) {
       loginForm.reset();
+      window.location.href = "shop.html";
     }
   } catch (error) {
     console.error("Login Error:", error);
