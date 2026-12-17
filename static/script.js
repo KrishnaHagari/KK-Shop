@@ -1,4 +1,4 @@
-const API_BASE_URL = "http://127.0.0.1:5000";
+const API_BASE_URL = "https://kk-shop-92ql.onrender.com";
 console.log("KK SHOP LOADED");
 
 // 1. Product Details
