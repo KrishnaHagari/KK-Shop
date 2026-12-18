@@ -8,6 +8,7 @@ loginForm.addEventListener("submit", async function (event) {
 
   try {
     let response = await fetch("https://kk-shop-92ql.onrender.com/api/login", {
+      credentials: "include",
       method: "POST",
       headers: {
         "Content-Type": "application/json",

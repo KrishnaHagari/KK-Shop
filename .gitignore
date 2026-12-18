@@ -3,3 +3,4 @@ __pycache__/
 .venv/
 database/kkclothes.db
 database/kkclothes_backup.db
+compress_image.py

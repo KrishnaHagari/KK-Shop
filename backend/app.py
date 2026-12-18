@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, session
 from flask_cors import CORS
 from werkzeug.security import generate_password_hash, check_password_hash
 import razorpay
@@ -18,9 +18,24 @@ sys.path.append(
 
 app = Flask(__name__)
 
-CORS(app)
-
 load_dotenv()
+
+app.secret_key = os.getenv("FLASK_SECRET_KEY")
+
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "None"
+app.config["SESSION_COOKIE_SECURE"] = True
+app.config["PERMANENT_SESSION_LIFETIME"] = 86400
+
+CORS(
+    app,
+    supports_credentials=True,
+    origins=[
+        "https://kk-shop-eded.netlify.app",
+        "http://127.0.0.1:5500",
+        "http://localhost:5500"
+    ]
+)
 
 # Product Image and Metadata Cache
 PRODUCT_IMAGES_CACHE = None
@@ -433,6 +448,11 @@ def login():
             "message": "Invalid email or password!"
         }), 401
 
+    session.permanent = True
+    session["customer_id"] = customer[0]
+    session["customer_name"] = customer[1]
+    session["customer_email"] = customer[2]
+
     return jsonify({
         "message": "Login successful!",
         "customer": {
@@ -440,6 +460,31 @@ def login():
             "name": customer[1],
             "email": customer[2]
         }
+    }), 200
+
+@app.route("/api/me", methods=["GET"])
+def get_logged_in_customer():
+
+    if "customer_id" not in session:
+        return jsonify({
+            "message": "Please login first!"
+        }), 401
+
+    return jsonify({
+        "customer": {
+            "id": session["customer_id"],
+            "name": session["customer_name"],
+            "email": session["customer_email"]
+        }
+    }), 200
+
+@app.route("/api/logout", methods=["POST"])
+def logout():
+
+    session.clear()
+
+    return jsonify({
+        "message": "Logout successful!"
     }), 200
 
 @app.route("/api/products/<int:product_id>/image", methods=["PUT"])
