@@ -436,17 +436,31 @@ def login():
             "message": "Email and password are required!"
         }), 400
 
+    start_time = time.perf_counter()
+
     customer = get_customer_by_email(email)
+
+    print(
+    "LOGIN DATABASE QUERY TIME:",
+    time.perf_counter() - start_time
+)
 
     if customer is None:
         return jsonify({
             "message": "Invalid email or password!"
         }), 401
 
+    password_start = time.perf_counter()
+
     if not check_password_hash(customer[3], password):
         return jsonify({
             "message": "Invalid email or password!"
         }), 401
+
+    print(
+    "PASSWORD CHECK TIME:",
+    time.perf_counter() - password_start
+)
 
     session.permanent = True
     session["customer_id"] = customer[0]

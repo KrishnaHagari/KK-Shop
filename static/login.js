@@ -7,9 +7,11 @@ loginForm.addEventListener("submit", async function (event) {
   let password = document.getElementById("login-password").value;
 
   try {
+    console.time("LOGIN API TIME");
+
     let response = await fetch("https://kk-shop-92ql.onrender.com/api/login", {
-      credentials: "include",
       method: "POST",
+      credentials: "include",
       headers: {
         "Content-Type": "application/json",
       },
@@ -21,6 +23,8 @@ loginForm.addEventListener("submit", async function (event) {
 
     let data = await response.json();
 
+    console.timeEnd("LOGIN API TIME");
+
     alert(data.message);
 
     if (response.ok) {
@@ -28,6 +32,8 @@ loginForm.addEventListener("submit", async function (event) {
       window.location.href = "shop.html";
     }
   } catch (error) {
+    console.timeEnd("LOGIN API TIME");
+
     console.error("Login Error:", error);
     alert("Login failed! Please try again.");
   }
