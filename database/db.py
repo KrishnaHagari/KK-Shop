@@ -1,79 +1,93 @@
-
 import pg8000.dbapi
 import os
 import time
 import socket
+import threading
 from dotenv import load_dotenv
 from urllib.parse import urlparse, unquote
-
+from sqlalchemy.pool import QueuePool
 
 # ==========================================
-# DATABASE CONNECTION
+# DATABASE CONNECTION POOL
 # ==========================================
 
-def connect_db():
+_connection_pool = None
+_pool_lock = threading.Lock()
+
+
+def create_db_connection():
 
     load_dotenv()
-
-    total_start = time.perf_counter()
 
     database_url = (
         os.getenv("DATABASE_URL_POOLED")
         or os.getenv("DATABASE_URL")
     )
 
+    if not database_url:
+        raise ValueError("Database URL not found!")
+
     parsed_url = urlparse(database_url)
 
     print("Database Host:", parsed_url.hostname)
 
-    # DNS Lookup Timing
-    dns_start = time.perf_counter()
-
     ipv4_address = socket.gethostbyname(parsed_url.hostname)
 
-    print("DNS LOOKUP TIME:", time.perf_counter() - dns_start)
-
-    # Socket Connection Timing
     db_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     db_socket.settimeout(10)
 
-    socket_start = time.perf_counter()
+    try:
+        db_socket.connect((
+            ipv4_address,
+            parsed_url.port or 5432
+        ))
 
-    db_socket.connect((
-        ipv4_address,
-        parsed_url.port or 5432
-    ))
+        db_socket.settimeout(None)
 
-    print("SOCKET TIME:", time.perf_counter() - socket_start)
+        connection = pg8000.dbapi.connect(
+            user=unquote(parsed_url.username),
+            password=unquote(parsed_url.password),
+            host=parsed_url.hostname,
+            port=parsed_url.port or 5432,
+            database=parsed_url.path.lstrip("/"),
+            ssl_context=True,
+            sock=db_socket
+        )
 
-    db_socket.settimeout(None)
+        return connection
 
-    # PostgreSQL Connection Timing
-    postgres_start = time.perf_counter()
+    except Exception:
+        db_socket.close()
+        raise
 
-    connection = pg8000.dbapi.connect(
-        user=unquote(parsed_url.username),
-        password=unquote(parsed_url.password),
-        host=parsed_url.hostname,
-        port=parsed_url.port or 5432,
-        database=parsed_url.path.lstrip("/"),
-        ssl_context=True,
-        sock=db_socket
-    )
 
-    print(
-        "POSTGRES CONNECT TIME:",
-        time.perf_counter() - postgres_start
-    )
+def connect_db():
 
-    print(
-        "TOTAL CONNECTION TIME:",
-        time.perf_counter() - total_start
-    )
+    global _connection_pool
+
+    if _connection_pool is None:
+
+        with _pool_lock:
+
+            if _connection_pool is None:
+
+                _connection_pool = QueuePool(
+                    creator=create_db_connection,
+                    pool_size=3,
+                    max_overflow=2,
+                    timeout=30,
+                    recycle=300
+                )
+
+                print("DATABASE CONNECTION POOL CREATED")
+
+    print("POOL BEFORE CHECKOUT:", _connection_pool.status())
+
+    connection = _connection_pool.connect()
+
+    print("POOL AFTER CHECKOUT:", _connection_pool.status())
 
     return connection
-
-
 # ==========================================
 # CREATE TABLES
 # ==========================================
