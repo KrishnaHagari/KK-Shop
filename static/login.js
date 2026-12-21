@@ -9,7 +9,7 @@ loginForm.addEventListener("submit", async function (event) {
   try {
     console.time("LOGIN API TIME");
 
-    let response = await fetch("https://kk-shop-92ql.onrender.com/api/login", {
+    let response = await fetch("/api/login", {
       method: "POST",
       credentials: "include",
       headers: {

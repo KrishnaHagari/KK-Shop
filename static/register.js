@@ -9,22 +9,19 @@ registerForm.addEventListener("submit", async function (event) {
 
   try {
     console.time("Registration Time");
-    let response = await fetch(
-      "https://kk-shop-92ql.onrender.com/api/register",
-      {
-        method: "POST",
+    let response = await fetch("/api/register", {
+      method: "POST",
 
-        headers: {
-          "Content-Type": "application/json",
-        },
-
-        body: JSON.stringify({
-          name: name,
-          email: email,
-          password: password,
-        }),
+      headers: {
+        "Content-Type": "application/json",
       },
-    );
+
+      body: JSON.stringify({
+        name: name,
+        email: email,
+        password: password,
+      }),
+    });
 
     let data = await response.json();
 

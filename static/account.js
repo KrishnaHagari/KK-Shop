@@ -2,7 +2,7 @@ const accountDetails = document.getElementById("account-details");
 
 async function loadCustomerAccount() {
   try {
-    const response = await fetch("https://kk-shop-92ql.onrender.com/api/me", {
+    const response = await fetch("/api/me", {
       method: "GET",
       credentials: "include",
     });

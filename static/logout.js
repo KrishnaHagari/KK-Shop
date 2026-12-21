@@ -2,13 +2,10 @@ const logoutButton = document.getElementById("logout-btn");
 
 logoutButton.addEventListener("click", async function () {
   try {
-    const response = await fetch(
-      "https://kk-shop-92ql.onrender.com/api/logout",
-      {
-        method: "POST",
-        credentials: "include",
-      },
-    );
+    const response = await fetch("/api/logout", {
+      method: "POST",
+      credentials: "include",
+    });
 
     const data = await response.json();
 
