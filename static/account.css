@@ -99,3 +99,58 @@ body {
     font-size: 24px;
   }
 }
+
+/* My Orders Section */
+
+.orders-section {
+  margin-top: 30px;
+  text-align: left;
+}
+
+.orders-section h2 {
+  color: #d4af37;
+  font-size: 22px;
+  margin-bottom: 18px;
+  text-align: center;
+}
+
+#my-orders {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+#my-orders > p {
+  color: #ccc;
+  text-align: center;
+  padding: 15px;
+  background: #202020;
+  border: 1px solid #383020;
+  border-radius: 8px;
+}
+
+.order-card {
+  background: #202020;
+  border: 1px solid #806b32;
+  border-radius: 10px;
+  padding: 18px;
+  text-align: left;
+}
+
+.order-card h3 {
+  color: #d4af37;
+  font-size: 18px;
+  margin-bottom: 12px;
+}
+
+.order-card p {
+  color: #eee;
+  font-size: 14px;
+  padding: 8px 0;
+  border-bottom: 1px solid #393327;
+  overflow-wrap: anywhere;
+}
+
+.order-card p:last-child {
+  border-bottom: none;
+}

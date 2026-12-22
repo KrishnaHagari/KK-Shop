@@ -133,6 +133,12 @@ def create_orders_table():
         )
     """)
 
+    cursor.execute("""
+        ALTER TABLE orders
+        ADD COLUMN IF NOT EXISTS customer_id INTEGER
+        REFERENCES customers(id)
+    """)
+
     connection.commit()
     cursor.close()
     connection.close()
@@ -213,31 +219,38 @@ def get_customer_by_email(email):
 
     return customer
 
-
 # ==========================================
 # ORDER FUNCTIONS
 # ==========================================
 
-def insert_order(customer_name, total, payment_id, payment_status):
+def insert_order(customer_id, customer_name, total, payment_id, payment_status):
 
     connection = connect_db()
     cursor = connection.cursor()
 
     cursor.execute("""
         INSERT INTO orders (
+            customer_id,
             customer_name,
             total,
             payment_id,
             payment_status
         )
-        VALUES (%s, %s, %s, %s)
-    """, (customer_name, total, payment_id, payment_status))
+        VALUES (%s, %s, %s, %s, %s)
+    """, (
+        customer_id,
+        customer_name,
+        total,
+        payment_id,
+        payment_status
+    ))
 
     connection.commit()
     cursor.close()
     connection.close()
 
     print("Order Saved Successfully!")
+
 
 
 def get_all_orders():
@@ -253,6 +266,31 @@ def get_all_orders():
 
     return orders
 
+
+def get_customer_orders(customer_id):
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        SELECT
+            id,
+            customer_name,
+            total,
+            status,
+            payment_status,
+            order_date
+        FROM orders
+        WHERE customer_id = %s
+        ORDER BY order_date DESC
+    """, (customer_id,))
+
+    orders = cursor.fetchall()
+
+    cursor.close()
+    connection.close()
+
+    return orders
 
 # ==========================================
 # SAMPLE PRODUCTS
@@ -512,8 +550,8 @@ def update_order_status(order_id, new_status):
 if __name__ == "__main__":
 
     create_products_table()
-    create_orders_table()
     create_customers_table()
+    create_orders_table()
 
     connection = connect_db()
     cursor = connection.cursor()

@@ -301,7 +301,10 @@ async function checkout() {
               headers: {
                 "Content-Type": "application/json",
               },
-              body: JSON.stringify(paymentResponse),
+              body: JSON.stringify({
+                ...paymentResponse,
+                total: orderTotal,
+              }),
             },
           );
 
@@ -312,8 +315,9 @@ async function checkout() {
           }
 
           // Step 4: Save order after payment verification
-          let saveResponse = await fetch(`${API_BASE_URL}/api/orders`, {
+          let saveResponse = await fetch("/api/orders", {
             method: "POST",
+            credentials: "include",
             headers: {
               "Content-Type": "application/json",
             },

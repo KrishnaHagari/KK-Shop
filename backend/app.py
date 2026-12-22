@@ -65,6 +65,8 @@ from database.db import (
     delete_product,
     insert_order,
     get_all_orders,
+    get_customer_orders,
+    register_customer,
     register_customer,
     get_customer_by_email,
     update_order_status,
@@ -225,18 +227,26 @@ def remove_product(product_id):
         "message": "Product deleted successfully!"
     }), 200
 
+
 @app.route("/api/orders", methods=["POST"])
 def create_order():
 
+    if "customer_id" not in session:
+        return jsonify({
+            "message": "Please login first!"
+        }), 401
+
     data = request.get_json()
 
-    customer_name = data.get("customer_name")
+    customer_id = session["customer_id"]
+    customer_name = session["customer_name"]
+
     total = data.get("total")
     order_id = data.get("razorpay_order_id")
     payment_id = data.get("razorpay_payment_id")
     signature = data.get("razorpay_signature")
 
-    if not customer_name or not total or not order_id or not payment_id or not signature:
+    if not total or not order_id or not payment_id or not signature:
         return jsonify({
             "message": "Required payment details are missing!"
         }), 400
@@ -255,7 +265,14 @@ def create_order():
         }), 400
 
     try:
-        insert_order(customer_name, total, payment_id, "Paid")
+        insert_order(
+            customer_id,
+            customer_name,
+            total,
+            payment_id,
+            "Paid"
+        )
+
     except pg8000.dbapi.IntegrityError:
         return jsonify({
             "message": "This payment has already been used!"
@@ -265,7 +282,6 @@ def create_order():
         "message": "Order saved successfully!",
         "payment_status": "Paid"
     }), 201
-
 
 @app.route("/api/orders", methods=["GET"])
 def display_orders():
@@ -287,6 +303,44 @@ def display_orders():
         "message": "Orders loaded successfully!",
         "orders": order_list
     })
+
+
+@app.route("/api/my-orders", methods=["GET"])
+def get_my_orders():
+
+    if "customer_id" not in session:
+        return jsonify({
+            "message": "Please login first!"
+        }), 401
+
+    customer_id = session["customer_id"]
+
+    try:
+        orders = get_customer_orders(customer_id)
+
+        order_list = []
+
+        for order in orders:
+            order_list.append({
+                "id": order[0],
+                "customer_name": order[1],
+                "total": order[2],
+                "status": order[3],
+                "payment_status": order[4],
+                "order_date": order[5].isoformat() if order[5] else None
+            })
+
+        return jsonify({
+            "message": "Customer orders loaded successfully!",
+            "orders": order_list
+        }), 200
+
+    except Exception as error:
+        print("Customer Orders Error:", error)
+
+        return jsonify({
+            "message": "Unable to load customer orders!"
+        }), 500
 
 @app.route("/api/orders/<int:order_id>", methods=["PUT"])
 def change_order_status(order_id):
@@ -360,13 +414,15 @@ def verify_payment():
         }), 400
 
     if payment_details["status"] != "captured":
-        expected_amount = payment_details["amount"]
-        if expected_amount != int(data.get("total", 0) * 100):
-            return jsonify({
-            "message": "Payment amount mismatch!"
-        }), 400
         return jsonify({
             "message": "Payment is not captured!"
+        }), 400
+
+    expected_amount = payment_details["amount"]
+
+    if expected_amount != int(float(data.get("total", 0)) * 100):
+        return jsonify({
+            "message": "Payment amount mismatch!"
         }), 400
 
     if hmac.compare_digest(expected_signature, signature):
