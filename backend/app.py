@@ -62,11 +62,11 @@ from database.db import (
     get_product_image,
     get_all_product_images,
     insert_product,
+    validate_cart_items,
     delete_product,
     insert_order,
     get_all_orders,
     get_customer_orders,
-    register_customer,
     register_customer,
     get_customer_by_email,
     update_order_status,
@@ -227,7 +227,6 @@ def remove_product(product_id):
         "message": "Product deleted successfully!"
     }), 200
 
-
 @app.route("/api/orders", methods=["POST"])
 def create_order():
 
@@ -236,17 +235,23 @@ def create_order():
             "message": "Please login first!"
         }), 401
 
-    data = request.get_json()
+    data = request.get_json() or {}
 
     customer_id = session["customer_id"]
     customer_name = session["customer_name"]
 
-    total = data.get("total")
+    items = data.get("items")
     order_id = data.get("razorpay_order_id")
     payment_id = data.get("razorpay_payment_id")
     signature = data.get("razorpay_signature")
 
-    if not total or not order_id or not payment_id or not signature:
+    if (
+        not isinstance(items, list)
+        or not items
+        or not order_id
+        or not payment_id
+        or not signature
+    ):
         return jsonify({
             "message": "Required payment details are missing!"
         }), 400
@@ -265,23 +270,52 @@ def create_order():
         }), 400
 
     try:
+        payment_details = razorpay_client.payment.fetch(payment_id)
+
+        if payment_details["order_id"] != order_id:
+            return jsonify({
+                "message": "Payment order mismatch!"
+            }), 400
+
+        if payment_details["status"] != "captured":
+            return jsonify({
+                "message": "Payment is not captured!"
+            }), 400
+
+        if payment_details["currency"] != "INR":
+            return jsonify({
+                "message": "Invalid payment currency!"
+            }), 400
+
         insert_order(
             customer_id,
             customer_name,
-            total,
             payment_id,
-            "Paid"
+            "Paid",
+            items,
+            payment_details["amount"]
         )
+
+        return jsonify({
+            "message": "Order saved successfully!",
+            "payment_status": "Paid"
+        }), 201
+
+    except ValueError as e:
+        return jsonify({
+            "message": str(e)
+        }), 400
 
     except pg8000.dbapi.IntegrityError:
         return jsonify({
             "message": "This payment has already been used!"
         }), 409
 
-    return jsonify({
-        "message": "Order saved successfully!",
-        "payment_status": "Paid"
-    }), 201
+    except Exception as e:
+        print("Order Save Error:", str(e))
+        return jsonify({
+            "message": "Unable to save order!"
+        }), 500
 
 @app.route("/api/orders", methods=["GET"])
 def display_orders():
@@ -367,24 +401,39 @@ def change_order_status(order_id):
 
 @app.route("/api/payment/create-order", methods=["POST"])
 def create_payment_order():
-    data = request.get_json()
 
-    amount = data.get("amount")
+    data = request.get_json() or {}
+    items = data.get("items")
 
-    if not amount or amount <= 0:
-        return jsonify({"message": "Invalid amount!"}), 400
+    if not isinstance(items, list) or not items:
+        return jsonify({
+            "message": "Cart items are required!"
+        }), 400
 
-    payment_order = razorpay_client.order.create({
-        "amount": int(amount * 100),
-        "currency": "INR",
-        "payment_capture": 1
-    })
+    try:
+        amount, validated_items = validate_cart_items(items)
 
-    return jsonify({
-        "message": "Payment order created!",
-        "order": payment_order,
-        "key_id": os.getenv("RAZORPAY_KEY_ID")
-    }), 201
+        payment_order = razorpay_client.order.create({
+            "amount": int(round(amount * 100)),
+            "currency": "INR",
+            "payment_capture": 1
+        })
+
+        return jsonify({
+            "message": "Payment order created!",
+            "order": payment_order,
+            "key_id": os.getenv("RAZORPAY_KEY_ID"),
+            "total": amount
+        }), 201
+
+    except ValueError as e:
+        return jsonify({"message": str(e)}), 400
+
+    except Exception as e:
+        print("Payment Order Error:", str(e))
+        return jsonify({
+            "message": "Unable to create payment order!"
+        }), 500
 
 @app.route("/api/payment/verify", methods=["POST"])
 def verify_payment():

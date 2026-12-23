@@ -252,10 +252,6 @@ async function checkout() {
     return;
   }
 
-  let orderTotal = cart.reduce((total, item) => {
-    return total + item.price * item.quantity;
-  }, 0);
-
   let customerName = document.getElementById("customer-name").value.trim();
 
   if (customerName === "") {
@@ -272,7 +268,12 @@ async function checkout() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ amount: orderTotal }),
+        body: JSON.stringify({
+          items: cart.map((item) => ({
+            id: item.id,
+            quantity: item.quantity,
+          })),
+        }),
       },
     );
 
@@ -303,7 +304,7 @@ async function checkout() {
               },
               body: JSON.stringify({
                 ...paymentResponse,
-                total: orderTotal,
+                total: orderData.total,
               }),
             },
           );
@@ -323,7 +324,11 @@ async function checkout() {
             },
             body: JSON.stringify({
               customer_name: customerName,
-              total: orderTotal,
+              total: orderData.total,
+              items: cart.map((item) => ({
+                id: item.id,
+                quantity: item.quantity,
+              })),
               ...paymentResponse,
             }),
           });

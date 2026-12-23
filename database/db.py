@@ -146,6 +146,30 @@ def create_orders_table():
     print("Orders Table Created Successfully!")
 
 
+def create_order_items_table():
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS order_items (
+            id SERIAL PRIMARY KEY,
+            order_id INTEGER NOT NULL
+                REFERENCES orders(id) ON DELETE CASCADE,
+            product_id INTEGER REFERENCES products(id),
+            product_name TEXT NOT NULL,
+            price DOUBLE PRECISION NOT NULL,
+            quantity INTEGER NOT NULL,
+            subtotal DOUBLE PRECISION NOT NULL
+        )
+    """)
+
+    connection.commit()
+    cursor.close()
+    connection.close()
+
+    print("Order Items Table Created Successfully!")
+
 def create_customers_table():
 
     connection = connect_db()
@@ -219,38 +243,208 @@ def get_customer_by_email(email):
 
     return customer
 
-# ==========================================
-# ORDER FUNCTIONS
-# ==========================================
 
-def insert_order(customer_id, customer_name, total, payment_id, payment_status):
+def normalize_cart_items(items):
+
+    if not isinstance(items, list) or not items:
+        raise ValueError("Cart is empty or invalid!")
+
+    combined_items = {}
+
+    for item in items:
+
+        if not isinstance(item, dict):
+            raise ValueError("Invalid cart item!")
+
+        product_id = item.get("id")
+        quantity = item.get("quantity")
+
+        if (
+            not isinstance(product_id, int)
+            or isinstance(product_id, bool)
+            or product_id <= 0
+            or not isinstance(quantity, int)
+            or isinstance(quantity, bool)
+            or quantity <= 0
+        ):
+            raise ValueError("Invalid product or quantity!")
+
+        combined_items[product_id] = (
+            combined_items.get(product_id, 0) + quantity
+        )
+
+    return sorted(combined_items.items())
+
+
+def validate_cart_items(items):
 
     connection = connect_db()
     cursor = connection.cursor()
 
-    cursor.execute("""
-        INSERT INTO orders (
+    try:
+        total = 0
+        validated_items = []
+
+        combined_items = normalize_cart_items(items)
+
+        for product_id, quantity in combined_items:
+
+            cursor.execute("""
+                SELECT id, name, price, stock
+                FROM products
+                WHERE id = %s
+            """, (product_id,))
+
+            product = cursor.fetchone()
+
+            if not product:
+                raise ValueError("Product not found!")
+
+            db_id, name, price, stock = product
+
+            if float(price) < 0:
+                raise ValueError("Invalid product price!")
+
+            if quantity > stock:
+                raise ValueError(f"Insufficient stock for {name}!")
+
+            subtotal = round(float(price) * quantity, 2)
+            total += subtotal
+
+            validated_items.append({
+                "id": db_id,
+                "name": name,
+                "price": float(price),
+                "quantity": quantity
+            })
+
+        return round(total, 2), validated_items
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+def insert_order(
+    customer_id,
+    customer_name,
+    payment_id,
+    payment_status,
+    items,
+    paid_amount_paise
+):
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        total = 0
+        validated_items = []
+
+        combined_items = normalize_cart_items(items)
+
+        # Lock products and verify current stock
+        for product_id, quantity in combined_items:
+
+            cursor.execute("""
+                SELECT id, name, price, stock
+                FROM products
+                WHERE id = %s
+                FOR UPDATE
+            """, (product_id,))
+
+            product = cursor.fetchone()
+
+            if not product:
+                raise ValueError("Product not found!")
+
+            db_id, name, price, stock = product
+
+            if float(price) < 0:
+                raise ValueError("Invalid product price!")
+
+            if quantity > stock:
+                raise ValueError(f"Insufficient stock for {name}!")
+
+            subtotal = round(float(price) * quantity, 2)
+            total += subtotal
+
+            validated_items.append(
+                (db_id, name, float(price), quantity, subtotal)
+            )
+
+        total = round(total, 2)
+
+        if int(round(total * 100)) != int(paid_amount_paise):
+            raise ValueError("Payment amount does not match order total!")
+
+        # Save order
+        cursor.execute("""
+            INSERT INTO orders (
+                customer_id,
+                customer_name,
+                total,
+                payment_id,
+                payment_status
+            )
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING id
+        """, (
             customer_id,
             customer_name,
             total,
             payment_id,
             payment_status
-        )
-        VALUES (%s, %s, %s, %s, %s)
-    """, (
-        customer_id,
-        customer_name,
-        total,
-        payment_id,
-        payment_status
-    ))
+        ))
 
-    connection.commit()
-    cursor.close()
-    connection.close()
+        order_id = cursor.fetchone()[0]
 
-    print("Order Saved Successfully!")
+        # Save order items and deduct stock
+        for product_id, name, price, quantity, subtotal in validated_items:
 
+            cursor.execute("""
+                INSERT INTO order_items (
+                    order_id,
+                    product_id,
+                    product_name,
+                    price,
+                    quantity,
+                    subtotal
+                )
+                VALUES (%s, %s, %s, %s, %s, %s)
+            """, (
+                order_id,
+                product_id,
+                name,
+                price,
+                quantity,
+                subtotal
+            ))
+
+            cursor.execute("""
+                UPDATE products
+                SET stock = stock - %s
+                WHERE id = %s AND stock >= %s
+            """, (quantity, product_id, quantity))
+
+            if cursor.rowcount != 1:
+                raise ValueError(
+                    f"Stock update failed for {name}!"
+                )
+
+        connection.commit()
+
+        print("Order, Items and Stock Updated Successfully!")
+
+        return order_id
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
 
 
 def get_all_orders():
@@ -552,6 +746,7 @@ if __name__ == "__main__":
     create_products_table()
     create_customers_table()
     create_orders_table()
+    create_order_items_table()
 
     connection = connect_db()
     cursor = connection.cursor()
