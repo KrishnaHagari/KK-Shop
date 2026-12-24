@@ -79,11 +79,21 @@ async function loadCustomerOrders() {
           ? new Date(order.order_date).toLocaleString()
           : "Not available");
 
+      const viewDetails = document.createElement("a");
+
+      viewDetails.href =
+        "order-details.html?order_id=" + encodeURIComponent(order.id);
+
+      viewDetails.textContent = "View Details";
+
+      viewDetails.className = "view-order-button";
+
       orderCard.appendChild(orderId);
       orderCard.appendChild(total);
       orderCard.appendChild(status);
       orderCard.appendChild(paymentStatus);
       orderCard.appendChild(date);
+      orderCard.appendChild(viewDetails);
 
       myOrders.appendChild(orderCard);
     });

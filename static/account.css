@@ -154,3 +154,18 @@ body {
 .order-card p:last-child {
   border-bottom: none;
 }
+
+.view-order-button {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 10px 18px;
+  background: #d4af37;
+  color: #111;
+  text-decoration: none;
+  font-weight: bold;
+  border-radius: 5px;
+}
+
+.view-order-button:hover {
+  background: #f0cf65;
+}

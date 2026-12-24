@@ -67,6 +67,7 @@ from database.db import (
     insert_order,
     get_all_orders,
     get_customer_orders,
+    get_customer_order_details,
     register_customer,
     get_customer_by_email,
     update_order_status,
@@ -374,6 +375,54 @@ def get_my_orders():
 
         return jsonify({
             "message": "Unable to load customer orders!"
+        }), 500
+
+@app.route("/api/my-orders/<int:order_id>", methods=["GET"])
+def get_my_order_details(order_id):
+
+    if "customer_id" not in session:
+        return jsonify({
+            "message": "Please login first!"
+        }), 401
+
+    try:
+        order, items = get_customer_order_details(
+            order_id,
+            session["customer_id"]
+        )
+
+        if not order:
+            return jsonify({
+                "message": "Order not found!"
+            }), 404
+
+        return jsonify({
+            "order": {
+                "id": order[0],
+                "customer_name": order[1],
+                "total": float(order[2]),
+                "status": order[3],
+                "payment_status": order[4],
+                "order_date": (
+                    order[5].isoformat() if order[5] else None
+                )
+            },
+            "items": [
+                {
+                    "product_id": item[0],
+                    "product_name": item[1],
+                    "price": float(item[2]),
+                    "quantity": item[3],
+                    "subtotal": float(item[4])
+                }
+                for item in items
+            ]
+        }), 200
+
+    except Exception as e:
+        print("Order Details Error:", str(e))
+        return jsonify({
+            "message": "Unable to load order details!"
         }), 500
 
 @app.route("/api/orders/<int:order_id>", methods=["PUT"])

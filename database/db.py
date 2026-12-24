@@ -486,6 +486,49 @@ def get_customer_orders(customer_id):
 
     return orders
 
+def get_customer_order_details(order_id, customer_id):
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT
+                id,
+                customer_name,
+                total,
+                status,
+                payment_status,
+                order_date
+            FROM orders
+            WHERE id = %s AND customer_id = %s
+        """, (order_id, customer_id))
+
+        order = cursor.fetchone()
+
+        if not order:
+            return None, []
+
+        cursor.execute("""
+            SELECT
+                product_id,
+                product_name,
+                price,
+                quantity,
+                subtotal
+            FROM order_items
+            WHERE order_id = %s
+            ORDER BY id
+        """, (order_id,))
+
+        items = cursor.fetchall()
+
+        return order, items
+
+    finally:
+        cursor.close()
+        connection.close()
+        
 # ==========================================
 # SAMPLE PRODUCTS
 # ==========================================
