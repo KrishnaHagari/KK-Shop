@@ -4,6 +4,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 import razorpay
 from dotenv import load_dotenv
 from PIL import Image
+from functools import wraps
 import sys
 import os
 import hmac
@@ -21,7 +22,9 @@ app = Flask(__name__)
 load_dotenv()
 
 app.secret_key = os.getenv("FLASK_SECRET_KEY")
-
+# Admin Authentication Configuration
+ADMIN_USERNAME = os.getenv("ADMIN_USERNAME")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "None"
 app.config["SESSION_COOKIE_SECURE"] = True
@@ -64,8 +67,11 @@ from database.db import (
     insert_product,
     validate_cart_items,
     delete_product,
+    update_product,
     insert_order,
     get_all_orders,
+    get_admin_order_details,
+    cancel_order_and_restore_stock,
     get_customer_orders,
     get_customer_order_details,
     register_customer,
@@ -94,7 +100,13 @@ def get_products():
     global PRODUCTS_CACHE
 
     if request.method == "POST":
-        data = request.get_json()
+
+        if session.get("is_admin") is not True:
+             return jsonify({
+                "message": "Admin login required!"
+            }), 401
+
+        data = request.get_json() or {}
 
         name = data.get("name")
         price = data.get("price")
@@ -220,6 +232,10 @@ def get_all_product_images_api():
 
 @app.route("/api/products/<int:product_id>", methods=["DELETE"])
 def remove_product(product_id):
+    if session.get("is_admin") is not True:
+        return jsonify({
+            "message": "Admin login required!"
+        }), 401
 
     delete_product(product_id)
     clear_product_image_cache()
@@ -227,6 +243,66 @@ def remove_product(product_id):
     return jsonify({
         "message": "Product deleted successfully!"
     }), 200
+
+@app.route("/api/products/<int:product_id>", methods=["PUT"])
+def edit_product(product_id):
+
+    if session.get("is_admin") is not True:
+        return jsonify({
+            "message": "Admin login required!"
+        }), 401
+
+    data = request.get_json() or {}
+
+    name = data.get("name")
+    price = data.get("price")
+    stock = data.get("stock")
+    category = data.get("category")
+    description = data.get("description", "")
+
+    if not name or price is None or stock is None or not category:
+        return jsonify({
+            "message": "Required product details are missing!"
+        }), 400
+
+    try:
+        price = float(price)
+        stock = int(stock)
+
+        if price < 0 or stock < 0:
+            raise ValueError()
+
+    except (ValueError, TypeError):
+        return jsonify({
+            "message": "Invalid price or stock!"
+        }), 400
+
+    try:
+        updated = update_product(
+            product_id,
+            name,
+            price,
+            stock,
+            category,
+            description
+        )
+
+        if not updated:
+            return jsonify({
+                "message": "Product not found!"
+            }), 404
+
+        global PRODUCTS_CACHE
+        PRODUCTS_CACHE = None
+
+        return jsonify({
+            "message": "Product updated successfully!"
+        }), 200
+
+    except Exception:
+        return jsonify({
+            "message": "Product update failed!"
+        }), 500
 
 @app.route("/api/orders", methods=["POST"])
 def create_order():
@@ -321,24 +397,79 @@ def create_order():
 @app.route("/api/orders", methods=["GET"])
 def display_orders():
 
-    orders = get_all_orders()
+    if session.get("is_admin") is not True:
+        return jsonify({
+            "message": "Admin login required!"
+        }), 401
 
-    order_list = []
+    try:
+        orders = get_all_orders()
 
-    for order in orders:
-        order_list.append({
-            "id": order[0],
-            "customer_name": order[1],
-            "total": order[2],
-            "status": order[3],
-            "order_date": order[4]
-        })
+        order_list = []
 
-    return jsonify({
-        "message": "Orders loaded successfully!",
-        "orders": order_list
-    })
+        for order in orders:
+            order_list.append({
+                "id": order[0],
+                "customer_name": order[1],
+                "total": order[2],
+                "status": order[3],
+                "payment_status": order[4],
+                "order_date": order[5]
+            })
 
+        return jsonify({
+            "message": "Orders loaded successfully!",
+            "orders": order_list
+        }), 200
+
+    except Exception:
+        return jsonify({
+            "message": "Unable to load orders!"
+        }), 500
+
+@app.route("/api/admin/orders/<int:order_id>", methods=["GET"])
+def admin_order_details(order_id):
+
+    if session.get("is_admin") is not True:
+        return jsonify({
+            "message": "Admin login required!"
+        }), 401
+
+    try:
+        order, items = get_admin_order_details(order_id)
+
+        if not order:
+            return jsonify({
+                "message": "Order not found!"
+            }), 404
+
+        return jsonify({
+            "order": {
+                "id": order[0],
+                "customer_name": order[1],
+                "total": order[2],
+                "status": order[3],
+                "payment_status": order[4],
+                "order_date": order[5],
+                "customer_id": order[6],
+                "payment_id": order[7]
+            },
+            "items": [
+                {
+                    "product_id": item[0],
+                    "product_name": item[1],
+                    "price": item[2],
+                    "quantity": item[3],
+                    "subtotal": item[4]
+                }
+                for item in items
+            ]
+        }), 200
+
+    except Exception as e:
+        return jsonify({
+            "message": str(e)
+        }), 500
 
 @app.route("/api/my-orders", methods=["GET"])
 def get_my_orders():
@@ -427,6 +558,10 @@ def get_my_order_details(order_id):
 
 @app.route("/api/orders/<int:order_id>", methods=["PUT"])
 def change_order_status(order_id):
+    if session.get("is_admin") is not True:
+        return jsonify({
+            "message": "Admin login required!"
+        }), 401
 
     data = request.get_json()
     new_status = data.get("status")
@@ -446,6 +581,34 @@ def change_order_status(order_id):
     except Exception as e:
         return jsonify({
             "message": str(e)
+        }), 500
+
+@app.route("/api/admin/orders/<int:order_id>/cancel", methods=["PUT"])
+def cancel_admin_order(order_id):
+
+    if session.get("is_admin") is not True:
+        return jsonify({
+            "message": "Admin login required!"
+        }), 401
+
+    try:
+        cancel_order_and_restore_stock(order_id)
+
+        global PRODUCTS_CACHE
+        PRODUCTS_CACHE = None
+
+        return jsonify({
+            "message": "Order cancelled and stock restored successfully!"
+        }), 200
+
+    except ValueError as e:
+        return jsonify({
+            "message": str(e)
+        }), 400
+
+    except Exception as e:
+        return jsonify({
+            "message": "Order cancellation failed!"
         }), 500
 
 @app.route("/api/payment/create-order", methods=["POST"])
@@ -577,6 +740,62 @@ def register():
         "message": "Registration successful!"
     }), 201
 
+@app.route("/api/admin/login", methods=["POST"])
+def admin_login():
+
+    data = request.get_json(silent=True) or {}
+
+    username = data.get("username", "").strip()
+    password = data.get("password", "")
+
+    if not username or not password:
+        return jsonify({
+            "message": "Username and password are required!"
+        }), 400
+
+    if not ADMIN_USERNAME or not ADMIN_PASSWORD:
+        return jsonify({
+            "message": "Admin login is not configured!"
+        }), 500
+
+    username_valid = hmac.compare_digest(
+        username,
+        ADMIN_USERNAME
+    )
+
+    password_valid = hmac.compare_digest(
+        password,
+        ADMIN_PASSWORD
+    )
+
+    if not username_valid or not password_valid:
+        return jsonify({
+            "message": "Invalid admin credentials!"
+        }), 401
+
+    session.clear()
+    session.permanent = True
+
+    session["is_admin"] = True
+    session["admin_username"] = username
+
+    return jsonify({
+        "message": "Admin login successful!"
+    }), 200
+
+@app.route("/api/admin/me", methods=["GET"])
+def admin_me():
+
+    if session.get("is_admin") is not True:
+        return jsonify({
+            "message": "Admin login required!"
+        }), 401
+
+    return jsonify({
+        "authenticated": True,
+        "username": session.get("admin_username")
+    }), 200
+
 @app.route("/api/login", methods=["POST"])
 def login():
 
@@ -615,7 +834,7 @@ def login():
     "PASSWORD CHECK TIME:",
     time.perf_counter() - password_start
 )
-
+    session.clear()
     session.permanent = True
     session["customer_id"] = customer[0]
     session["customer_name"] = customer[1]
@@ -657,6 +876,10 @@ def logout():
 
 @app.route("/api/products/<int:product_id>/image", methods=["PUT"])
 def change_product_image(product_id):
+    if session.get("is_admin") is not True:
+        return jsonify({
+            "message": "Admin login required!"
+        }), 401
 
     data = request.get_json()
     image = data.get("image")

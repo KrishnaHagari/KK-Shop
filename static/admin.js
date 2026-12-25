@@ -1,4 +1,53 @@
-console.log("KK Admin come To Rule");
+console.log("KK Admin Dashboard Loaded");
+
+const ADMIN_API_BASE_URL =
+  window.location.hostname === "127.0.0.1" ||
+  window.location.hostname === "localhost"
+    ? "http://127.0.0.1:5000"
+    : "";
+
+// ==========================================
+// API HELPER
+// ==========================================
+
+async function adminFetch(endpoint, options = {}) {
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    ...options,
+    credentials: "include",
+    headers: {
+      ...(options.body instanceof FormData
+        ? {}
+        : { "Content-Type": "application/json" }),
+      ...options.headers,
+    },
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.message || `Request failed: ${response.status}`);
+  }
+
+  return data;
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(
+    /[&<>"']/g,
+    (char) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;",
+      })[char],
+  );
+}
+
+// ==========================================
+// CATEGORIES
+// ==========================================
 
 let categories = JSON.parse(localStorage.getItem("kkCategories")) || [
   "Men",
@@ -7,111 +56,86 @@ let categories = JSON.parse(localStorage.getItem("kkCategories")) || [
 ];
 
 let adminProducts = [];
+let adminOrders = [];
 
 function addCategory() {
-  let newCategoryInput = document.getElementById("new-category");
+  const input = document.getElementById("new-category");
+  const newCategory = input.value.trim();
 
-  let newCategory = newCategoryInput.value.trim();
-
-  if (newCategory === "") {
+  if (!newCategory) {
     alert("Please enter a category!");
     return;
   }
 
-  let categoryExists = categories.some((category) => {
-    return category.toLowerCase() === newCategory.toLowerCase();
-  });
-
-  if (categoryExists) {
+  if (categories.some((c) => c.toLowerCase() === newCategory.toLowerCase())) {
     alert("Category already exists!");
     return;
   }
 
   categories.push(newCategory);
-
   localStorage.setItem("kkCategories", JSON.stringify(categories));
 
-  let categorySelect = document.getElementById("product-category");
+  displayCategories();
+  displayManageCategories();
 
-  let option = document.createElement("option");
-  option.value = newCategory;
-  option.textContent = newCategory;
-
-  categorySelect.appendChild(option);
-
-  newCategoryInput.value = "";
-
+  input.value = "";
   alert("Category added successfully!");
 }
 
 function displayCategories() {
-  let categorySelect = document.getElementById("product-category");
+  const select = document.getElementById("product-category");
 
-  categorySelect.innerHTML = `
-        <option value="">Select Category</option>
-    `;
+  select.innerHTML = '<option value="">Select Category</option>';
 
   categories.forEach((category) => {
-    let option = document.createElement("option");
-
+    const option = document.createElement("option");
     option.value = category;
     option.textContent = category;
-
-    categorySelect.appendChild(option);
+    select.appendChild(option);
   });
 }
 
 function toggleCategoryManager() {
-  let categoryManager = document.getElementById("category-manager-list");
+  const manager = document.getElementById("category-manager-list");
 
-  if (categoryManager.style.display === "none") {
-    categoryManager.style.display = "block";
+  manager.style.display = manager.style.display === "none" ? "block" : "none";
+
+  if (manager.style.display === "block") {
     displayManageCategories();
-  } else {
-    categoryManager.style.display = "none";
   }
 }
 
 function displayManageCategories() {
-  let categoryManager = document.getElementById("category-manager-list");
-
-  categoryManager.innerHTML = "";
+  const manager = document.getElementById("category-manager-list");
+  manager.innerHTML = "";
 
   categories.forEach((category) => {
-    let categoryRow = document.createElement("div");
+    const row = document.createElement("div");
 
-    categoryRow.innerHTML = `
-            <span>${category}</span>
-            <button type="button" onclick="deleteCategory('${category}')">
-                Remove
-            </button>
-        `;
+    const name = document.createElement("span");
+    name.textContent = category;
 
-    categoryManager.appendChild(categoryRow);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Remove";
+    button.addEventListener("click", () => deleteCategory(category));
+
+    row.append(name, button);
+    manager.appendChild(row);
   });
 }
 
 function deleteCategory(categoryName) {
-  let categoryUsed = adminProducts.some((product) => {
-    return product.category === categoryName;
-  });
-
-  if (categoryUsed) {
-    alert("This category has products. Please change their category first!");
+  if (adminProducts.some((p) => p.category === categoryName)) {
+    alert("This category has products. Change their category first!");
     return;
   }
 
-  let confirmDelete = confirm(
-    `Are you sure you want to delete ${categoryName}?`,
-  );
-
-  if (!confirmDelete) {
+  if (!confirm(`Are you sure you want to delete ${categoryName}?`)) {
     return;
   }
 
-  categories = categories.filter((category) => {
-    return category !== categoryName;
-  });
+  categories = categories.filter((c) => c !== categoryName);
 
   localStorage.setItem("kkCategories", JSON.stringify(categories));
 
@@ -121,262 +145,114 @@ function deleteCategory(categoryName) {
   alert("Category deleted successfully!");
 }
 
-function saveAdminProducts() {
-  localStorage.setItem(
-    "kkProducts",
-    JSON.stringify(adminProducts.map(({ image, ...product }) => product)),
-  );
-}
+// ==========================================
+// PRODUCT FILTERS
+// ==========================================
 
-let adminOrders = [];
-
-adminProducts.forEach((product) => {
-  if (!product.image) {
-    if (product.name === "Shirt") {
-      product.image = "shirt.jpg";
-    } else if (product.name === "Jeans") {
-      product.image = "jeans.jpg";
-    } else if (product.name === "T-Shirt") {
-      product.image = "tshirt.jpg";
-    }
-  }
-});
-
-saveAdminProducts();
-
-function saveAdminOrders() {
-  localStorage.setItem("kkOrders", JSON.stringify(adminOrders));
-}
-
-let orderSearch = document.getElementById("order-search");
-
-let orderStatusFilter = document.getElementById("order-status-filter");
-
-orderSearch.addEventListener("input", displayAdminOrders);
-
-orderStatusFilter.addEventListener("change", displayAdminOrders);
-
-let productSearch = document.getElementById("product-search");
-
-let productStatusFilter = document.getElementById("product-search-filter");
-
-let productSort = document.getElementById("product-sort");
-
-productSort.addEventListener("change", displayAdminProducts);
+const productSearch = document.getElementById("product-search");
+const productStatusFilter = document.getElementById("product-search-filter");
+const productSort = document.getElementById("product-sort");
 
 productSearch.addEventListener("input", displayAdminProducts);
-
 productStatusFilter.addEventListener("change", displayAdminProducts);
+productSort.addEventListener("change", displayAdminProducts);
 
-function displayAdminOrders() {
-  let adminOrderList = document.getElementById("admin-order-list");
+// ==========================================
+// ORDER FILTERS
+// ==========================================
 
-  adminOrderList.innerHTML = "";
-  let searchText = orderSearch.value.toLowerCase();
+const orderSearch = document.getElementById("order-search");
+const orderStatusFilter = document.getElementById("order-status-filter");
 
-  let selectedStatus = orderStatusFilter.value;
+orderSearch.addEventListener("input", displayAdminOrders);
+orderStatusFilter.addEventListener("change", displayAdminOrders);
 
-  let filteredOrders = adminOrders.filter((order) => {
-    let matchesSearch =
-      order.id.toLowerCase().includes(searchText) ||
-      order.customer.toLowerCase().includes(searchText);
-
-    let matchesStatus =
-      selectedStatus === "all" || order.status === selectedStatus;
-
-    return matchesSearch && matchesStatus;
-  });
-
-  for (let order of filteredOrders) {
-    adminOrderList.innerHTML += `
-            <tr>
-                <td>${order.id}</td>
-                <td>${order.customer}</td>
-                <td>₹${order.total}</td>
-                <td>${order.status}</td>
-                <td>${order.date || "Not available"}</td>
-                <td>
-    <select
-    class="order-status-select  ${order.status.toLowerCase()}"
-    id="order-status-${adminOrders.indexOf(order)}"
-    name="order-status"
-    onchange="updateOrderStatus(${adminOrders.indexOf(order)}, this.value)">
-        <option value="Pending" ${order.status === "Pending" ? "selected" : ""}>Pending</option>
-<option value="Processing" ${order.status === "Processing" ? "selected" : ""}>Processing</option>
-<option value="Shipped" ${order.status === "Shipped" ? "selected" : ""}>Shipped</option>
-<option value="Delivered" ${order.status === "Delivered" ? "selected" : ""}>Delivered</option>
-    </select>
-</td>
-<td>
-    <button class="view-details-btn" onclick="viewOrderDetails(${adminOrders.indexOf(order)})">
-    View Details
-</button>
-
-<button class="delete-order-btn" onclick="deleteOrder(${adminOrders.indexOf(order)})">
-    Delete
-</button>
-</td>
-            </tr>
-        `;
-  }
-  if (filteredOrders.length === 0) {
-    adminOrderList.innerHTML = `
-        <tr>
-            <td colspan="7">No Orders Found</td>
-        </tr>
-    `;
-  }
-}
-
-displayAdminOrders();
-
-async function updateOrderStatus(index, newStatus) {
-  let order = adminOrders[index];
-  let oldStatus = order.status;
-
-  // Immediate UI update
-  order.status = newStatus;
-
-  let statusSelect = document.getElementById(`order-status-${index}`);
-  console.log("Selected status:", newStatus);
-  console.log("Dropdown element:", statusSelect);
-  statusSelect.value = newStatus;
-
-  statusSelect.className = `order-status-select ${newStatus.toLowerCase()}`;
-
-  try {
-    let response = await fetch(`http://127.0.0.1:5000/api/orders/${order.id}`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        status: newStatus,
-      }),
-    });
-
-    let data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message);
-    }
-  } catch (error) {
-    console.error("Status update failed:", error);
-
-    // Restore old status if update fails
-    order.status = oldStatus;
-    statusSelect.value = oldStatus;
-    statusSelect.className = `order-status-select ${oldStatus.toLowerCase()}`;
-  }
-}
-
-function viewOrderDetails(index) {
-  let order = adminOrders[index];
-
-  let productDetails = "";
-
-  if (order.products) {
-    for (let item of order.products) {
-      productDetails +=
-        "\n" +
-        item.name +
-        " - Qty: " +
-        item.quantity +
-        " - Price: ₹" +
-        item.price;
-    }
-  } else {
-    productDetails = "\nProduct details not available";
-  }
-
-  alert(
-    "Order ID: " +
-      order.id +
-      "\nCustomer: " +
-      order.customer +
-      "\nProducts: " +
-      productDetails +
-      "\nTotal Amount: ₹" +
-      order.total +
-      "\nStatus: " +
-      order.status,
-  );
-}
+// ==========================================
+// LOAD PRODUCTS FROM DATABASE
+// ==========================================
 
 async function loadAdminProductsFromBackend() {
-  console.time("Admin Products Loading");
   try {
-    let response = await fetch("http://127.0.0.1:5000/api/products");
+    const data = await adminFetch("/api/products");
 
-    let data = await response.json();
+    adminProducts = data.products || [];
 
-    if (!response.ok) {
-      throw new Error(data.message || "Products loading failed!");
+    // Load product images separately
+    try {
+      const imageData = await adminFetch("/api/products/images");
+
+      const imageMap = new Map(
+        (imageData.images || []).map((item) => [item.id, item.image]),
+      );
+
+      adminProducts.forEach((product) => {
+        product.image = imageMap.get(product.id) || "";
+      });
+    } catch (imageError) {
+      console.error("Product image loading error:", imageError);
     }
-
-    adminProducts = data.products;
 
     displayAdminProducts();
 
-    console.timeEnd("Admin Products Loading");
-
-    console.log("Admin Products Loaded from Database!", adminProducts);
+    console.log("Products loaded from database:", adminProducts);
   } catch (error) {
     console.error("Product Loading Error:", error);
+    alert(error.message);
   }
 }
 
-function displayAdminProducts() {
-  let totalProducts = adminProducts.length;
+// ==========================================
+// DISPLAY PRODUCTS AND DASHBOARD
+// ==========================================
 
-  let availableStock = adminProducts.reduce(
-    (total, product) => total + product.stock,
+function displayAdminProducts() {
+  const totalProducts = adminProducts.length;
+
+  const availableStock = adminProducts.reduce(
+    (total, product) => total + Number(product.stock || 0),
     0,
   );
 
-  let lowStockCount = adminProducts.filter(
-    (product) => product.stock > 0 && product.stock <= 5,
+  const lowStockCount = adminProducts.filter(
+    (p) => p.stock > 0 && p.stock <= 5,
   ).length;
 
-  let outStockCount = adminProducts.filter(
-    (product) => product.stock === 0,
-  ).length;
+  const outStockCount = adminProducts.filter((p) => p.stock === 0).length;
 
-  document.getElementById("out-stock-count").innerText = outStockCount;
-  document.getElementById("low-stock-count").innerText = lowStockCount;
   document.getElementById("total-products").innerText = totalProducts;
   document.getElementById("available-stock").innerText = availableStock;
+  document.getElementById("low-stock-count").innerText = lowStockCount;
+  document.getElementById("out-stock-count").innerText = outStockCount;
 
-  // Total Orders Count
+  // Dashboard order counts
   document.getElementById("total-orders").innerText = adminOrders.length;
 
-  // Order Status Counts
   document.getElementById("pending-orders").innerText = adminOrders.filter(
-    (order) => order.status === "Pending",
+    (o) => o.status === "Pending",
   ).length;
 
   document.getElementById("processing-orders").innerText = adminOrders.filter(
-    (order) => order.status === "Processing",
+    (o) => o.status === "Processing",
   ).length;
 
   document.getElementById("shipped-orders").innerText = adminOrders.filter(
-    (order) => order.status === "Shipped",
+    (o) => o.status === "Shipped",
   ).length;
 
   document.getElementById("delivered-orders").innerText = adminOrders.filter(
-    (order) => order.status === "Delivered",
+    (o) => o.status === "Delivered",
   ).length;
 
-  let adminProductList = document.getElementById("admin-product-list");
-  adminProductList.innerHTML = "";
+  const productList = document.getElementById("admin-product-list");
+  productList.innerHTML = "";
 
-  let searchText = productSearch.value.toLowerCase();
-  let selectedStatus = productStatusFilter.value;
+  const searchText = productSearch.value.toLowerCase();
+  const selectedStatus = productStatusFilter.value;
 
   let filteredProducts = adminProducts.filter((product) => {
-    let matchesSearch =
+    const matchesSearch =
       product.name.toLowerCase().includes(searchText) ||
-      product.category.toLowerCase().includes(searchText);
+      (product.category || "").toLowerCase().includes(searchText);
 
     let matchesStatus = true;
 
@@ -391,7 +267,7 @@ function displayAdminProducts() {
     return matchesSearch && matchesStatus;
   });
 
-  let sortOrder = productSort.value;
+  const sortOrder = productSort.value;
 
   if (sortOrder === "price-low") {
     filteredProducts.sort((a, b) => a.price - b.price);
@@ -403,9 +279,11 @@ function displayAdminProducts() {
     filteredProducts.sort((a, b) => b.stock - a.stock);
   }
 
-  for (let product of filteredProducts) {
-    let status;
-    let statusClass;
+  filteredProducts.forEach((product) => {
+    const index = adminProducts.indexOf(product);
+
+    let status = "In Stock";
+    let statusClass = "in-stock";
 
     if (product.stock === 0) {
       status = "Out of Stock";
@@ -413,138 +291,168 @@ function displayAdminProducts() {
     } else if (product.stock <= 5) {
       status = "Low Stock";
       statusClass = "low-stock";
-    } else {
-      status = "In Stock";
-      statusClass = "in-stock";
     }
 
-    adminProductList.innerHTML += `
+    const imageHTML = product.image
+      ? `<img src="${escapeHTML(product.image)}"
+          width="60" height="60"
+          style="object-fit:cover;">`
+      : "No Image";
+
+    productList.innerHTML += `
       <tr>
-        <td>${product.name}</td>
-        <td>
-          ${
-            product.image
-              ? `<img src="${
-                  product.image.startsWith("data:")
-                    ? product.image
-                    : "images/" + product.image
-                }" width="60" height="60" style="object-fit: cover;">`
-              : "No Image"
-          }
-        </td>
-        <td>${product.price || 0}</td>
+        <td>${escapeHTML(product.name)}</td>
+        <td>${imageHTML}</td>
+        <td>₹${Number(product.price).toFixed(2)}</td>
         <td>${product.stock}</td>
         <td class="${statusClass}">${status}</td>
-        <td>${product.category || "Uncategorized"}</td>
+        <td>${escapeHTML(product.category || "Uncategorized")}</td>
         <td>
-          <button onclick="editProduct(${adminProducts.indexOf(product)})">
-            Edit
-          </button>
+          <button onclick="editProduct(${index})">Edit</button>
 
-          <button onclick="deleteProduct(${adminProducts.indexOf(product)})">
-            Delete
-          </button>
+          <button onclick="deleteProduct(${index})">Delete</button>
 
-          <button onclick="updateStock(${adminProducts.indexOf(product)}, 1)">
-            Stock +
-          </button>
+          <button onclick="updateStock(${index}, 1)">Stock +</button>
 
-          <button onclick="updateStock(${adminProducts.indexOf(product)}, -1)">
-            Stock -
-          </button>
+          <button onclick="updateStock(${index}, -1)">Stock -</button>
 
-          <button onclick="setStock(${adminProducts.indexOf(product)})">
-            Update Stock
-          </button>
+          <button onclick="setStock(${index})">Update Stock</button>
         </td>
       </tr>
     `;
-  }
+  });
 
-  if (filteredProducts.length === 0) {
-    adminProductList.innerHTML = `
-      <tr>
-        <td colspan="6">No Products Found</td>
-      </tr>
+  if (!filteredProducts.length) {
+    productList.innerHTML = `
+      <tr><td colspan="7">No Products Found</td></tr>
     `;
   }
 }
 
-displayAdminProducts();
+// ==========================================
+// UPDATE PRODUCT IN DATABASE
+// ==========================================
 
-function updateStock(index, change) {
-  if (adminProducts[index].stock + change < 0) {
+async function saveProductChanges(product) {
+  return await adminFetch(`/api/products/${product.id}`, {
+    method: "PUT",
+    body: JSON.stringify({
+      name: product.name,
+      price: product.price,
+      stock: product.stock,
+      category: product.category,
+      description: product.description || "",
+    }),
+  });
+}
+
+// ==========================================
+// STOCK MANAGEMENT
+// ==========================================
+
+async function updateStock(index, change) {
+  const product = adminProducts[index];
+
+  const newStock = Number(product.stock) + change;
+
+  if (newStock < 0) {
     alert("Stock cannot be negative!");
     return;
   }
 
-  adminProducts[index].stock += change;
+  const oldStock = product.stock;
+  product.stock = newStock;
 
-  saveAdminProducts();
-
-  displayAdminProducts();
+  try {
+    await saveProductChanges(product);
+    displayAdminProducts();
+  } catch (error) {
+    product.stock = oldStock;
+    displayAdminProducts();
+    alert(error.message);
+  }
 }
 
-function setStock(index) {
-  let newStock = prompt("Enter New Stock Quantity:");
+async function setStock(index) {
+  const product = adminProducts[index];
 
-  if (newStock === null || newStock.trim() === "") {
+  const input = prompt("Enter New Stock Quantity:", product.stock);
+
+  if (input === null || input.trim() === "") {
     return;
   }
 
-  newStock = Number(newStock);
+  const newStock = Number(input);
 
   if (!Number.isInteger(newStock) || newStock < 0) {
     alert("Please enter a valid stock quantity!");
     return;
   }
 
-  adminProducts[index].stock = newStock;
+  const oldStock = product.stock;
+  product.stock = newStock;
 
-  saveAdminProducts();
-
-  displayAdminProducts();
+  try {
+    await saveProductChanges(product);
+    displayAdminProducts();
+    alert("Stock updated successfully!");
+  } catch (error) {
+    product.stock = oldStock;
+    displayAdminProducts();
+    alert(error.message);
+  }
 }
 
-let productForm = document.getElementById("product-form");
+// ==========================================
+// ADD PRODUCT
+// ==========================================
 
-productForm.addEventListener("submit", function (event) {
+const productForm = document.getElementById("product-form");
+
+productForm.addEventListener("submit", async function (event) {
   event.preventDefault();
 
-  let imageInput = document.getElementById("product-image");
-  let selectedImage = imageInput.files[0];
+  const imageInput = document.getElementById("product-image");
+  const selectedImage = imageInput.files[0];
 
-  if (!selectedImage) {
-    alert("Please select a product image!");
+  if (!selectedImage || !selectedImage.type.startsWith("image/")) {
+    alert("Please select a valid product image!");
     return;
   }
 
-  if (!selectedImage.type.startsWith("image/")) {
-    alert("Please select a valid image file!");
-    return;
-  }
-  let productName = document.getElementById("product-name").value.trim();
-  let description = document.getElementById("product-description").value.trim();
-  let productPrice = Number(document.getElementById("product-price").value);
-  let productStock = Number(document.getElementById("product-stock").value);
-  let productCategory = document
-    .getElementById("product-category")
+  const productName = document.getElementById("product-name").value.trim();
+  const description = document
+    .getElementById("product-description")
     .value.trim();
+  const productPrice = Number(document.getElementById("product-price").value);
+  const productStock = Number(document.getElementById("product-stock").value);
+  const productCategory = document.getElementById("product-category").value;
 
-  console.log("Selected Category:", productCategory);
-  let duplicateProduct = adminProducts.some((product) => {
-    return product.name.toLowerCase() === productName.toLowerCase();
-  });
+  if (
+    !productName ||
+    !productCategory ||
+    !Number.isFinite(productPrice) ||
+    productPrice <= 0 ||
+    !Number.isInteger(productStock) ||
+    productStock < 0
+  ) {
+    alert("Please enter valid product details!");
+    return;
+  }
 
-  if (duplicateProduct) {
+  if (
+    adminProducts.some(
+      (p) => p.name.toLowerCase() === productName.toLowerCase(),
+    )
+  ) {
     alert("Product already exists!");
     return;
   }
 
-  let reader = new FileReader();
+  const reader = new FileReader();
 
   reader.onload = async function () {
-    let newProduct = {
+    const newProduct = {
       name: productName,
       price: productPrice,
       stock: productStock,
@@ -554,27 +462,15 @@ productForm.addEventListener("submit", function (event) {
     };
 
     try {
-      let response = await fetch("http://127.0.0.1:5000/api/products", {
+      const data = await adminFetch("/api/products", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
         body: JSON.stringify(newProduct),
       });
 
-      let data = await response.json();
-
-      console.log("Backend Product Response:", data);
-
-      if (!response.ok) {
-        throw new Error(data.message || "Product save failed!");
-      }
       newProduct.id = data.id;
 
-      adminProducts.push(newProduct);
+      await loadAdminProductsFromBackend();
 
-      saveAdminProducts();
-      displayAdminProducts();
       productForm.reset();
 
       alert("Product added successfully!");
@@ -587,43 +483,94 @@ productForm.addEventListener("submit", function (event) {
   reader.readAsDataURL(selectedImage);
 });
 
-function deleteOrder(index) {
-  let confirmDelete = confirm("Are you sure you want to delete this order?");
+// ==========================================
+// EDIT PRODUCT
+// ==========================================
 
-  if (confirmDelete) {
-    adminOrders.splice(index, 1);
+async function editProduct(index) {
+  const product = adminProducts[index];
 
-    saveAdminOrders();
+  const newName = prompt("Enter Product Name:", product.name);
+  if (newName === null) return;
 
-    displayAdminOrders();
+  const newPrice = prompt("Enter Product Price:", product.price);
+  if (newPrice === null) return;
+
+  const newStock = prompt("Enter Product Stock:", product.stock);
+  if (newStock === null) return;
+
+  const newCategory = prompt("Enter Product Category:", product.category);
+  if (newCategory === null) return;
+
+  const cleanName = newName.trim();
+  const cleanCategory = newCategory.trim();
+  const price = Number(newPrice);
+  const stock = Number(newStock);
+
+  if (
+    !cleanName ||
+    !cleanCategory ||
+    !Number.isFinite(price) ||
+    price <= 0 ||
+    !Number.isInteger(stock) ||
+    stock < 0
+  ) {
+    alert("Please enter valid product details!");
+    return;
+  }
+
+  if (
+    adminProducts.some(
+      (p) =>
+        p.id !== product.id && p.name.toLowerCase() === cleanName.toLowerCase(),
+    )
+  ) {
+    alert("Another product already uses this name!");
+    return;
+  }
+
+  const oldProduct = { ...product };
+
+  product.name = cleanName;
+  product.price = price;
+  product.stock = stock;
+  product.category = cleanCategory;
+
+  try {
+    await saveProductChanges(product);
+
+    if (!categories.includes(cleanCategory)) {
+      categories.push(cleanCategory);
+      localStorage.setItem("kkCategories", JSON.stringify(categories));
+      displayCategories();
+    }
+
     displayAdminProducts();
+    alert("Product updated successfully!");
+  } catch (error) {
+    Object.assign(product, oldProduct);
+    displayAdminProducts();
+    alert(error.message);
   }
 }
 
+// ==========================================
+// DELETE PRODUCT
+// ==========================================
+
 async function deleteProduct(index) {
-  let selectedProduct = adminProducts[index];
+  const product = adminProducts[index];
 
-  console.log(selectedProduct);
-
-  console.log("Selected Product ID:", selectedProduct.id);
+  if (!confirm(`Delete product "${product.name}"?`)) {
+    return;
+  }
 
   try {
-    let response = await fetch(
-      `http://127.0.0.1:5000/api/products/${selectedProduct.id}`,
-      {
-        method: "DELETE",
-      },
-    );
+    await adminFetch(`/api/products/${product.id}`, {
+      method: "DELETE",
+    });
 
-    let data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message);
-    }
-
-    adminProducts.splice(index, 1);
-
-    displayAdminProducts();
+    await loadAdminProductsFromBackend();
 
     alert("Product deleted successfully!");
   } catch (error) {
@@ -632,93 +579,221 @@ async function deleteProduct(index) {
   }
 }
 
-function editProduct(index) {
-  let product = adminProducts[index];
-
-  let newName = prompt("Enter Product Name", product.name);
-
-  if (newName === null) return;
-
-  let newPrice = prompt("Enter Product Price", product.price);
-
-  if (newPrice === null) return;
-
-  let newStock = prompt("Enter Product Stock", product.stock);
-
-  let newCategory = prompt("Enter Product Category", product.category);
-
-  if (newCategory === null) return;
-
-  if (newCategory.trim() === "") {
-    alert("Please enter valid category!");
-    return;
-  }
-
-  if (newStock === null) return;
-
-  if (newName.trim() === "") {
-    alert("Product name cannot be empty!");
-    return;
-  }
-
-  if (
-    newPrice.trim() === "" ||
-    isNaN(Number(newPrice)) ||
-    Number(newPrice) <= 0
-  ) {
-    alert("Please enter valid price!");
-    return;
-  }
-
-  if (
-    newStock.trim() === "" ||
-    isNaN(Number(newStock)) ||
-    Number(newStock) < 0 ||
-    !Number.isInteger(Number(newStock))
-  ) {
-    alert("Please enter valid whole number stock!");
-    return;
-  }
-
-  product.name = newName;
-  product.price = Number(newPrice);
-  product.stock = Number(newStock);
-  product.category = newCategory;
-
-  saveAdminProducts();
-
-  displayAdminProducts();
-}
-displayCategories();
+// ==========================================
+// LOAD ORDERS FROM DATABASE
+// ==========================================
 
 async function loadAdminOrdersFromBackend() {
-  console.time("Admin Orders Loading");
   try {
-    let response = await fetch("http://127.0.0.1:5000/api/orders");
+    const data = await adminFetch("/api/orders");
 
-    let data = await response.json();
-
-    if (!response.ok) {
-      throw new Error("Failed to load orders!");
-    }
-
-    adminOrders = data.orders.map((order) => ({
+    adminOrders = (data.orders || []).map((order) => ({
       id: String(order.id),
       customer: order.customer_name,
       total: order.total,
       status: order.status,
+      paymentStatus: order.payment_status,
       date: order.order_date,
     }));
 
     displayAdminOrders();
-    console.timeEnd("Admin Orders Loading");
+    displayAdminProducts();
 
-    console.log("Admin Orders Loaded from Database!");
+    console.log("Orders loaded from database:", adminOrders);
   } catch (error) {
     console.error("Admin Orders Error:", error);
+    alert(error.message);
   }
 }
 
-loadAdminOrdersFromBackend();
+// ==========================================
+// DISPLAY ORDERS
+// ==========================================
+
+function displayAdminOrders() {
+  const orderList = document.getElementById("admin-order-list");
+
+  orderList.innerHTML = "";
+
+  const searchText = orderSearch.value.toLowerCase();
+  const selectedStatus = orderStatusFilter.value;
+
+  const filteredOrders = adminOrders.filter((order) => {
+    const matchesSearch =
+      order.id.toLowerCase().includes(searchText) ||
+      order.customer.toLowerCase().includes(searchText);
+
+    const matchesStatus =
+      selectedStatus === "all" || order.status === selectedStatus;
+
+    return matchesSearch && matchesStatus;
+  });
+
+  filteredOrders.forEach((order) => {
+    const index = adminOrders.indexOf(order);
+
+    const isCancelled = order.status === "Cancelled";
+
+    orderList.innerHTML += `
+      <tr>
+        <td>${escapeHTML(order.id)}</td>
+        <td>${escapeHTML(order.customer)}</td>
+        <td>₹${Number(order.total).toFixed(2)}</td>
+        <td>${escapeHTML(order.status)}</td>
+        <td>${order.date ? escapeHTML(new Date(order.date).toLocaleString()) : "Not available"}</td>
+
+        <td>
+          <select
+            class="order-status-select ${order.status.toLowerCase()}"
+            id="order-status-${index}"
+            ${isCancelled ? "disabled" : ""}
+            onchange="updateOrderStatus(${index}, this.value)"
+          >
+            <option value="Pending" ${order.status === "Pending" ? "selected" : ""}>Pending</option>
+            <option value="Processing" ${order.status === "Processing" ? "selected" : ""}>Processing</option>
+            <option value="Shipped" ${order.status === "Shipped" ? "selected" : ""}>Shipped</option>
+            <option value="Delivered" ${order.status === "Delivered" ? "selected" : ""}>Delivered</option>
+          </select>
+        </td>
+
+        <td>
+          <button class="view-details-btn"
+            onclick="viewOrderDetails(${index})">
+            View Details
+          </button>
+
+          ${
+            !isCancelled && ["Pending", "Processing"].includes(order.status)
+              ? `<button class="delete-order-btn"
+                onclick="deleteOrder(${index})">
+                Cancel Order
+              </button>`
+              : ""
+          }
+        </td>
+      </tr>
+    `;
+  });
+
+  if (!filteredOrders.length) {
+    orderList.innerHTML = `
+      <tr><td colspan="7">No Orders Found</td></tr>
+    `;
+  }
+}
+
+// ==========================================
+// UPDATE ORDER STATUS
+// ==========================================
+
+async function updateOrderStatus(index, newStatus) {
+  const order = adminOrders[index];
+  const oldStatus = order.status;
+
+  order.status = newStatus;
+  displayAdminOrders();
+  displayAdminProducts();
+
+  try {
+    await adminFetch(`/api/orders/${order.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ status: newStatus }),
+    });
+
+    console.log("Order status updated!");
+  } catch (error) {
+    order.status = oldStatus;
+    displayAdminOrders();
+    displayAdminProducts();
+
+    alert(error.message);
+  }
+}
+
+// ==========================================
+// VIEW ORDER DETAILS
+// ==========================================
+
+async function viewOrderDetails(index) {
+  const order = adminOrders[index];
+
+  try {
+    const data = await adminFetch(`/api/admin/orders/${order.id}`);
+
+    const details = data.order;
+    const items = data.items || [];
+
+    let productDetails = "";
+
+    if (items.length) {
+      items.forEach((item) => {
+        productDetails +=
+          `\n${item.product_name}` +
+          ` | Qty: ${item.quantity}` +
+          ` | Price: ₹${item.price}` +
+          ` | Subtotal: ₹${item.subtotal}`;
+      });
+    } else {
+      productDetails = "\nNo product details available";
+    }
+
+    alert(
+      `Order ID: ${details.id}` +
+        `\nCustomer: ${details.customer_name}` +
+        `\nCustomer ID: ${details.customer_id ?? "Legacy order"}` +
+        `\nProducts: ${productDetails}` +
+        `\nTotal Amount: ₹${details.total}` +
+        `\nOrder Status: ${details.status}` +
+        `\nPayment Status: ${details.payment_status}` +
+        `\nOrder Date: ${details.order_date ? new Date(details.order_date).toLocaleString() : "Not available"}` +
+        `\nPayment ID: ${details.payment_id || "Not available"}`,
+    );
+  } catch (error) {
+    console.error("Order Details Error:", error);
+    alert(error.message);
+  }
+}
+
+// ==========================================
+// CANCEL ORDER AND RESTORE STOCK
+// ==========================================
+
+async function deleteOrder(index) {
+  const order = adminOrders[index];
+
+  if (
+    !confirm(
+      `Cancel Order #${order.id}?\n\nStock will be restored if cancellation is allowed.`,
+    )
+  ) {
+    return;
+  }
+
+  try {
+    await adminFetch(`/api/admin/orders/${order.id}/cancel`, {
+      method: "PUT",
+      body: JSON.stringify({}),
+    });
+
+    await Promise.all([
+      loadAdminOrdersFromBackend(),
+      loadAdminProductsFromBackend(),
+    ]);
+
+    alert("Order cancelled and stock restored successfully!");
+  } catch (error) {
+    console.error("Order Cancellation Error:", error);
+    alert(error.message);
+  }
+}
+
+// ==========================================
+// INITIALIZE ADMIN PANEL
+// ==========================================
+
+displayCategories();
+displayAdminProducts();
+displayAdminOrders();
 
 loadAdminProductsFromBackend();
+loadAdminOrdersFromBackend();

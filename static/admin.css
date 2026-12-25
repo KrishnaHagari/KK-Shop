@@ -516,3 +516,7 @@ td {
 #category-manager-list button:hover {
   background-color: #c0392b;
 }
+
+#admin-logout-btn {
+  background-color: gold;
+}

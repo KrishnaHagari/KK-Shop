@@ -452,14 +452,142 @@ def get_all_orders():
     connection = connect_db()
     cursor = connection.cursor()
 
-    cursor.execute("SELECT * FROM orders ORDER BY id ASC")
-    orders = cursor.fetchall()
+    try:
+        cursor.execute("""
+            SELECT
+                id,
+                customer_name,
+                total,
+                status,
+                payment_status,
+                order_date
+            FROM orders
+            ORDER BY order_date DESC
+        """)
 
-    cursor.close()
-    connection.close()
+        return cursor.fetchall()
 
-    return orders
+    finally:
+        cursor.close()
+        connection.close()
 
+def get_admin_order_details(order_id):
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT
+                id,
+                customer_name,
+                total,
+                status,
+                payment_status,
+                order_date,
+                customer_id,
+                payment_id
+            FROM orders
+            WHERE id = %s
+        """, (order_id,))
+
+        order = cursor.fetchone()
+
+        if not order:
+            return None, []
+
+        cursor.execute("""
+            SELECT
+                product_id,
+                product_name,
+                price,
+                quantity,
+                subtotal
+            FROM order_items
+            WHERE order_id = %s
+            ORDER BY id
+        """, (order_id,))
+
+        items = cursor.fetchall()
+
+        return order, items
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+def cancel_order_and_restore_stock(order_id):
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT status, payment_status
+            FROM orders
+            WHERE id = %s
+            FOR UPDATE
+        """, (order_id,))
+
+        order = cursor.fetchone()
+
+        if not order:
+            raise ValueError("Order not found!")
+
+        current_status, payment_status = order
+
+        if current_status == "Cancelled":
+            raise ValueError("Order is already cancelled!")
+
+        if current_status not in ["Pending", "Processing"]:
+            raise ValueError(
+                "Only Pending or Processing orders can be cancelled!"
+            )
+
+        cursor.execute("""
+            SELECT product_id, quantity
+            FROM order_items
+            WHERE order_id = %s
+        """, (order_id,))
+
+        items = cursor.fetchall()
+
+        for product_id, quantity in items:
+
+            if product_id is None:
+                continue
+
+            cursor.execute("""
+                UPDATE products
+                SET stock = stock + %s
+                WHERE id = %s
+            """, (quantity, product_id))
+
+        new_payment_status = (
+            "Refund Pending"
+            if payment_status == "Paid"
+            else payment_status
+        )
+
+        cursor.execute("""
+            UPDATE orders
+            SET status = 'Cancelled',
+                payment_status = %s
+            WHERE id = %s
+        """, (new_payment_status, order_id))
+
+        connection.commit()
+
+        return True
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
 
 def get_customer_orders(customer_id):
 
@@ -740,7 +868,42 @@ def update_product_image(product_id, image):
 
     print("Product Image Updated Successfully!")
 
+def update_product(product_id, name, price, stock, category, description):
 
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            UPDATE products
+            SET name = %s,
+                price = %s,
+                stock = %s,
+                category = %s,
+                description = %s
+            WHERE id = %s
+        """, (
+            name,
+            price,
+            stock,
+            category,
+            description,
+            product_id
+        ))
+
+        updated = cursor.rowcount == 1
+        connection.commit()
+
+        return updated
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+        
 def delete_product(product_id):
 
     connection = connect_db()
