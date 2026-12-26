@@ -1,3 +1,8 @@
+const LOGIN_API_BASE_URL =
+  window.location.hostname === "127.0.0.1" ||
+  window.location.hostname === "localhost"
+    ? "http://127.0.0.1:5000"
+    : "";
 let loginForm = document.getElementById("login-form");
 
 loginForm.addEventListener("submit", async function (event) {
@@ -9,7 +14,7 @@ loginForm.addEventListener("submit", async function (event) {
   try {
     console.time("LOGIN API TIME");
 
-    let response = await fetch("/api/login", {
+    fetch(`${LOGIN_API_BASE_URL}/api/login`, {
       method: "POST",
       credentials: "include",
       headers: {

@@ -77,7 +77,11 @@ from database.db import (
     register_customer,
     get_customer_by_email,
     update_order_status,
-    update_product_image
+    update_product_image,
+    create_wishlist_table,
+    add_to_wishlist,
+    get_customer_wishlist,
+    remove_from_wishlist
 )
 
 razorpay_client = razorpay.Client(
@@ -865,6 +869,94 @@ def get_logged_in_customer():
         }
     }), 200
 
+# ==========================================
+# CUSTOMER WISHLIST APIs
+# ==========================================
+
+@app.route("/api/wishlist", methods=["GET"])
+def get_wishlist():
+
+    if "customer_id" not in session:
+        return jsonify({"message": "Please login first!"}), 401
+
+    try:
+        wishlist = get_customer_wishlist(session["customer_id"])
+
+        wishlist_data = [
+            {
+                "id": item[0],
+                "name": item[1],
+                "price": item[2],
+                "stock": item[3],
+                "category": item[4],
+                "description": item[5]
+            }
+            for item in wishlist
+        ]
+
+        return jsonify({"wishlist": wishlist_data}), 200
+
+    except Exception as e:
+        print("Wishlist Error:", str(e))
+        return jsonify({"message": "Unable to load wishlist!"}), 500
+
+
+@app.route("/api/wishlist", methods=["POST"])
+def add_wishlist_item():
+
+    if "customer_id" not in session:
+        return jsonify({"message": "Please login first!"}), 401
+
+    data = request.get_json(silent=True) or {}
+
+    try:
+        product_id = int(data.get("product_id"))
+        if product_id <= 0:
+            raise ValueError()
+    except (ValueError, TypeError):
+        return jsonify({"message": "Invalid product ID!"}), 400
+
+    try:
+        add_to_wishlist(session["customer_id"], product_id)
+
+        return jsonify({
+            "message": "Product added to wishlist!"
+        }), 200
+
+    except Exception as e:
+        print("Add Wishlist Error:", str(e))
+        return jsonify({
+            "message": "Unable to add product. Check whether it exists!"
+        }), 400
+
+
+@app.route("/api/wishlist/<int:product_id>", methods=["DELETE"])
+def delete_wishlist_item(product_id):
+
+    if "customer_id" not in session:
+        return jsonify({"message": "Please login first!"}), 401
+
+    try:
+        removed = remove_from_wishlist(
+            session["customer_id"],
+            product_id
+        )
+
+        if not removed:
+            return jsonify({
+                "message": "Wishlist item not found!"
+            }), 404
+
+        return jsonify({
+            "message": "Product removed from wishlist!"
+        }), 200
+
+    except Exception as e:
+        print("Remove Wishlist Error:", str(e))
+        return jsonify({
+            "message": "Unable to remove wishlist item!"
+        }), 500
+
 @app.route("/api/logout", methods=["POST"])
 def logout():
 
@@ -897,6 +989,12 @@ def change_product_image(product_id):
 
     except Exception as e:
         return jsonify({"message": str(e)}), 500
+
+try:
+    create_wishlist_table()
+    print("Wishlist Database Ready!")
+except Exception as e:
+    print("Wishlist Database Initialization Error:", str(e))
 
 if __name__ == "__main__":
     app.run(debug=True)

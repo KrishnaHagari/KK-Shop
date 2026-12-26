@@ -1,3 +1,8 @@
+const SESSION_API_BASE_URL =
+  window.location.hostname === "127.0.0.1" ||
+  window.location.hostname === "localhost"
+    ? "http://127.0.0.1:5000"
+    : "";
 const API_BASE_URL = "https://kk-shop-92ql.onrender.com";
 console.log("KK SHOP LOADED");
 
@@ -33,6 +38,9 @@ let products = JSON.parse(localStorage.getItem("kkProducts")) || [
 // 2. Empty Cart
 
 let cart = [];
+
+let wishlistProductIds = new Set();
+let wishlistItems = [];
 
 // 3. Display Products
 
@@ -78,12 +86,158 @@ function displayProducts(productArray) {
                     Add to Cart
                 </button>
 
+                <button onclick="toggleWishlist(${productArray[i].id})">
+    ${
+      wishlistProductIds.has(productArray[i].id)
+        ? "❤️ Remove from Wishlist"
+        : "♡ Add to Wishlist"
+    }
+</button>
+
             </div>
         `;
   }
 }
 
 displayProducts(products);
+
+// ==========================================
+// CUSTOMER WISHLIST
+// ==========================================
+
+async function loadWishlist() {
+  try {
+    const response = await fetch(`${SESSION_API_BASE_URL}/api/wishlist`, {
+      method: "GET",
+      credentials: "include",
+    });
+
+    if (response.status === 401) {
+      wishlistProductIds.clear();
+      wishlistItems = [];
+      renderWishlist();
+      return;
+    }
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message);
+    }
+
+    wishlistItems = data.wishlist || [];
+
+    wishlistProductIds = new Set(wishlistItems.map((item) => Number(item.id)));
+
+    filterProducts();
+    renderWishlist();
+  } catch (error) {
+    console.error("Wishlist Loading Error:", error);
+  }
+}
+
+async function toggleWishlist(productId) {
+  productId = Number(productId);
+
+  const isSaved = wishlistProductIds.has(productId);
+
+  try {
+    const response = await fetch(
+      isSaved
+        ? `${SESSION_API_BASE_URL}/api/wishlist/${productId}`
+        : `${SESSION_API_BASE_URL}/api/wishlist`,
+      {
+        method: isSaved ? "DELETE" : "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: isSaved ? undefined : JSON.stringify({ product_id: productId }),
+      },
+    );
+
+    const data = await response.json();
+
+    if (response.status === 401) {
+      alert("Please login first to use Wishlist!");
+      window.location.href = "login.html";
+      return;
+    }
+
+    if (!response.ok) {
+      throw new Error(data.message);
+    }
+
+    await loadWishlist();
+
+    alert(data.message);
+  } catch (error) {
+    console.error("Wishlist Error:", error);
+    alert("Unable to update Wishlist!");
+  }
+}
+
+function renderWishlist() {
+  const wishlistList = document.getElementById("wishlist-list");
+
+  if (!wishlistList) return;
+
+  wishlistList.innerHTML = "";
+
+  if (wishlistItems.length === 0) {
+    wishlistList.innerHTML = "<p>Your wishlist is empty!</p>";
+    return;
+  }
+
+  wishlistItems.forEach((item) => {
+    const product = products.find((p) => Number(p.id) === Number(item.id));
+
+    const image = product?.image
+      ? product.image.startsWith("data:")
+        ? product.image
+        : "images/" + product.image
+      : "";
+
+    wishlistList.innerHTML += `
+      <div class="wishlist-card">
+
+        ${image ? `<img src="${image}" alt="${item.name}">` : ""}
+
+        <h3>${item.name}</h3>
+
+        <p>Price: ₹${item.price}</p>
+
+        <p>Stock: ${item.stock}</p>
+
+        <button onclick="viewWishlistProduct(${item.id})">
+          View Product
+        </button>
+
+        <button onclick="toggleWishlist(${item.id})">
+          Remove ❤️
+        </button>
+
+      </div>
+    `;
+  });
+}
+
+function viewWishlistProduct(productId) {
+  const index = products.findIndex(
+    (product) => Number(product.id) === Number(productId),
+  );
+
+  if (index === -1) {
+    alert("Product not available!");
+    return;
+  }
+
+  viewDetails(index);
+
+  document.getElementById("products").scrollIntoView({
+    behavior: "smooth",
+  });
+}
 
 // 4. View Product Details
 
@@ -468,6 +622,7 @@ async function loadProductsFromBackend() {
     console.time("Image Loading");
     await loadProductImages();
     console.timeEnd("Image Loading");
+    await loadWishlist();
 
     console.timeEnd("Frontend Products Loading");
 

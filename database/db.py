@@ -243,6 +243,108 @@ def get_customer_by_email(email):
 
     return customer
 
+# ==========================================
+# CUSTOMER WISHLIST
+# ==========================================
+
+def create_wishlist_table():
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS wishlist (
+                id SERIAL PRIMARY KEY,
+                customer_id INTEGER NOT NULL
+                    REFERENCES customers(id) ON DELETE CASCADE,
+                product_id INTEGER NOT NULL
+                    REFERENCES products(id) ON DELETE CASCADE,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(customer_id, product_id)
+            )
+        """)
+
+        connection.commit()
+        print("Wishlist Table Created Successfully!")
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+def add_to_wishlist(customer_id, product_id):
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            INSERT INTO wishlist (customer_id, product_id)
+            VALUES (%s, %s)
+            ON CONFLICT (customer_id, product_id) DO NOTHING
+        """, (customer_id, product_id))
+
+        connection.commit()
+        return True
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+def get_customer_wishlist(customer_id):
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT
+                p.id, p.name, p.price, p.stock,
+                p.category, p.description
+            FROM wishlist w
+            JOIN products p ON p.id = w.product_id
+            WHERE w.customer_id = %s
+            ORDER BY w.created_at DESC
+        """, (customer_id,))
+
+        return cursor.fetchall()
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+def remove_from_wishlist(customer_id, product_id):
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            DELETE FROM wishlist
+            WHERE customer_id = %s AND product_id = %s
+        """, (customer_id, product_id))
+
+        connection.commit()
+        return cursor.rowcount > 0
+
+    except Exception:
+        connection.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        connection.close()
 
 def normalize_cart_items(items):
 
